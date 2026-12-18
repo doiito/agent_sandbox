@@ -1,0 +1,64 @@
+{
+  "commit": "3c4d91b7e832d9b74338d56eed03403ccc662123",
+  "versions": [
+    "2026-07-28",
+    "2025-11-25"
+  ],
+  "source_sha256": {
+    "schema/2026-07-28/schema.ts": {
+      "file": "schema__2026-07-28__schema.ts",
+      "sha256": "742750af0bb8c716e7030c4977c992b55d1adc4407e9e66997db5846baedc2cd",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/schema/2026-07-28/schema.ts"
+    },
+    "schema/2026-07-28/schema.json": {
+      "file": "schema__2026-07-28__schema.json",
+      "sha256": "ef70b61f99b6d2e5e3b46863822eab08dff6a45bedc7a08914e0e5b133f40203",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/schema/2026-07-28/schema.json"
+    },
+    "docs/specification/2026-07-28/basic/index.mdx": {
+      "file": "docs__specification__2026-07-28__basic__index.mdx",
+      "sha256": "03586b10e3214c55478293f1199fffb0bbf95bbef5df3d6a8378e860697bd63f",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2026-07-28/basic/index.mdx"
+    },
+    "docs/specification/2026-07-28/basic/versioning.mdx": {
+      "file": "docs__specification__2026-07-28__basic__versioning.mdx",
+      "sha256": "bc02f271700bdecd88034f2d7801eb09110a71d65876487378d94e48dfeb90dc",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2026-07-28/basic/versioning.mdx"
+    },
+    "docs/specification/2026-07-28/basic/transports/stdio.mdx": {
+      "file": "docs__specification__2026-07-28__basic__transports__stdio.mdx",
+      "sha256": "6fd49766c40dc093d1f5993ab584bad0a06cbb496c2d3019c50f8fe3c8171e57",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2026-07-28/basic/transports/stdio.mdx"
+    },
+    "docs/specification/2026-07-28/basic/patterns/cancellation.mdx": {
+      "file": "docs__specification__2026-07-28__basic__patterns__cancellation.mdx",
+      "sha256": "396030784a4af9b734a1c8d4faed13b31077e4a3a1f03c9c1f2048ec52794ba4",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2026-07-28/basic/patterns/cancellation.mdx"
+    },
+    "docs/specification/2026-07-28/server/discover.mdx": {
+      "file": "docs__specification__2026-07-28__server__discover.mdx",
+      "sha256": "3fe1f5b5f1528014216b1e49cc3363b3c689c36bcb80a6957ddca6a04cea409c",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2026-07-28/server/discover.mdx"
+    },
+    "docs/specification/2026-07-28/server/tools.mdx": {
+      "file": "docs__specification__2026-07-28__server__tools.mdx",
+      "sha256": "65ae4ba35373803023b5dedbe3b7b5726f84acc8391ad6ef64386b4fbec46abf",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2026-07-28/server/tools.mdx"
+    },
+    "schema/2025-11-25/schema.json": {
+      "file": "schema__2025-11-25__schema.json",
+      "sha256": "268a5f82ba70fd7e4b6dc4aa1e64f116f74b4d0edcb69dc046829c79dd4e97e7",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/schema/2025-11-25/schema.json"
+    },
+    "docs/specification/2025-11-25/basic/lifecycle.mdx": {
+      "file": "docs__specification__2025-11-25__basic__lifecycle.mdx",
+      "sha256": "45a6e8b7fb8c96e7b9ba1b0a3c727e8451c1e55bf56bb62f3ab63fddc365b919",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/docs/specification/2025-11-25/basic/lifecycle.mdx"
+    },
+    "LICENSE": {
+      "file": "LICENSE",
+      "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/3c4d91b7e832d9b74338d56eed03403ccc662123/LICENSE"
+    }
+  }
+}

@@ -1,0 +1,370 @@
+{
+  "schema": "osv-e2b-compat-evidence/v1",
+  "upstream_commit": "ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b",
+  "records": [
+    {
+      "operation": "code.create_context",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-code.create_context.json",
+        "sha256": "023fea6ce64fa64a3e6352e73c8c494b5b4b52d58145efdb992890603bbcf245"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-code.create_context.json",
+        "sha256": "ae8ab53fc1541c61bde52498eea8f8172003e73c85576b843dc3053bdd3ed93c"
+      }
+    },
+    {
+      "operation": "code.list_contexts",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-code.list_contexts.json",
+        "sha256": "28c84b41c1f792a8aa39c37e42ac020a6232413be903f30c8788c57152b56974"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-code.list_contexts.json",
+        "sha256": "680edb666646c48212f13c1901067b3184fb4d4492b3af7984ce15d2b169cdb8"
+      }
+    },
+    {
+      "operation": "code.remove_context",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-code.remove_context.json",
+        "sha256": "9f672a8ff88d6970d6b562fbf5427eaa27f4866fac3c923cbdd4adfb6b7a53a5"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-code.remove_context.json",
+        "sha256": "90db055ff2d3fda16b31bc7a3adbd587f78daf83250e2662e9ddb267aa2aa85f"
+      }
+    },
+    {
+      "operation": "code.restart_context",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-code.restart_context.json",
+        "sha256": "b7c3e0c06b219a2f9bbb4d1decf92be25c6f4c493763f9aca363486a5d3fd1d3"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-code.restart_context.json",
+        "sha256": "98e4d9fb3bf3b563c29710e36d9fc93c3e079d5397bae6f23162391194d84fe8"
+      }
+    },
+    {
+      "operation": "code.run_code",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-code.run_code.json",
+        "sha256": "0d64699df5eb6cba3ac00e0066ed5a3e1bf14d4ddbb9e4f62678a02011850876"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-code.run_code.json",
+        "sha256": "46ce8043b8b4502e63d8b0924758e66566cfc3ddb794766a464d64e5d37a542e"
+      }
+    },
+    {
+      "operation": "command_handle.wait",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-command_handle.wait.json",
+        "sha256": "6249545799f23b1c538724b49ec24ab0746cb21c41dca9c587921fcde044b0b1"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-command_handle.wait.json",
+        "sha256": "a34a17f7607cce9d2b36deca4217f6706dae88d826126c144f0f2f3f29080d11"
+      }
+    },
+    {
+      "operation": "commands.close_stdin",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-commands.close_stdin.json",
+        "sha256": "8e58781acd2ddda5bcb4af321811e27d25b3b02f97973c61e1bea2bb3ec973ed"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-commands.close_stdin.json",
+        "sha256": "8da804094b9e7d88b1131c71df875f965f41b1bdcece466d104d31dfb24093d6"
+      }
+    },
+    {
+      "operation": "commands.connect",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-commands.connect.json",
+        "sha256": "860df9f2c7424b4ebaa272dab31db99b0f502271da45f86183feeaf61bf8e32b"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-commands.connect.json",
+        "sha256": "de6803113fddf06f116e72abcc39d855eff0df2908151b4e47f2418f526f15f3"
+      }
+    },
+    {
+      "operation": "commands.kill",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-commands.kill.json",
+        "sha256": "5814d4c808d21e66611ceffffccb989f80b804ed8453bd1ce3a2f2c1c3b2a50b"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-commands.kill.json",
+        "sha256": "c16be9d496f5c5c842d38533520be8cc3b1bd9982c0915127a16df62b1a28139"
+      }
+    },
+    {
+      "operation": "commands.list",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-commands.list.json",
+        "sha256": "adac1a5ed8d75503dcbf64c41d157fb7e65fea44ca58c0935bf5668a6c5b245d"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-commands.list.json",
+        "sha256": "1c0ed3ea76cf3e920f3ba2b3107172745bdf5dc23205c2689ed8719891558141"
+      }
+    },
+    {
+      "operation": "commands.run",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-commands.run.json",
+        "sha256": "a7f0d04e37dbf826130434573a76e55861924de2d073b50f9ef62ad366c7a102"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-commands.run.json",
+        "sha256": "ed4f036ac5ffac998b8468b2b48f465f581aa0bb68027511ef75a14b90cdce19"
+      }
+    },
+    {
+      "operation": "commands.send_stdin",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-commands.send_stdin.json",
+        "sha256": "32418bb6bc0efa64e18514b27e92201df7678a5c14b0e0dc744d79f55897103f"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-commands.send_stdin.json",
+        "sha256": "a4730b10fd93b81335ebdc55f75963b0a130f06cb1021c5aae4f263fc9a0bca5"
+      }
+    },
+    {
+      "operation": "files.exists",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.exists.json",
+        "sha256": "cb9cbc6da133f1321be7b5da17335d92c549c02171b0cf33cb21577c892d072f"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.exists.json",
+        "sha256": "3ac14a8b2505dc39ae98a29f40bece58660aedb3af7ac701bdf839b41d3199a1"
+      }
+    },
+    {
+      "operation": "files.get_info",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.get_info.json",
+        "sha256": "032a6e119a7f7e753911c9a5fd466425971e6cbf2c6e51142d677ac8df1bcfee"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.get_info.json",
+        "sha256": "9552bedd45f54b0ae291d4c3aab392cf5b61ac8ea81ff42b200ff40b8466033d"
+      }
+    },
+    {
+      "operation": "files.list",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.list.json",
+        "sha256": "670fdc8e8cc1911cddd6a23eeba2bf337be982c559a8c97da3a4ed8428928528"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.list.json",
+        "sha256": "20cfe3a6d007ef3773b9f9824a65945b3c702458bf1d527990f2009ef1f9592e"
+      }
+    },
+    {
+      "operation": "files.make_dir",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.make_dir.json",
+        "sha256": "51685bbb88c4a35e94cea60285beb8161de013533b41495469124fe2cc171bad"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.make_dir.json",
+        "sha256": "18f89d3074971ff06a152c54a4ab792e4748f61c2162171246e3c3f7d1a3ccc7"
+      }
+    },
+    {
+      "operation": "files.read",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.read.json",
+        "sha256": "1eae42fb416975e7bcc25d5a50fea8b523e287122a0dc9c48e128c7fe3478caa"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.read.json",
+        "sha256": "522c61592393e56851cf64077ad1f452b678d17e663c64bc583cdb8f649a9a3a"
+      }
+    },
+    {
+      "operation": "files.remove",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.remove.json",
+        "sha256": "71cf96bce2a621c1209643e83a1175909fdb31cc3f5e6cc5b8038087a30f08a0"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.remove.json",
+        "sha256": "c093d21c7afc6605935032a0ac80d1af7bced70ac2a279f03df3a1498def4cf5"
+      }
+    },
+    {
+      "operation": "files.rename",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.rename.json",
+        "sha256": "eebf4194183c0f2cd86b39e35aa54b57c57744e4340f6203de9b5f088b6a4bdb"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.rename.json",
+        "sha256": "f3b146d3159b0617a4614d4233920abc7f7525196fc45041a7c44c92293c17e7"
+      }
+    },
+    {
+      "operation": "files.watch_dir",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.watch_dir.json",
+        "sha256": "d6120c2fb131585a04876bd654d90272c18d4a97ec941b56a253fd47b362786e"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.watch_dir.json",
+        "sha256": "ecc049c12267b1143c3ef3bb2202d8b3dd0680407f3bab3456973b629d1875b1"
+      }
+    },
+    {
+      "operation": "files.write",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.write.json",
+        "sha256": "7dbb5d88f6ba3e09ee5fced2a7e3b530b5e3bf2736bd8c62bd9636a338079016"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.write.json",
+        "sha256": "69f9f2c9cd07982f1ef4039a44d0567634dee626cf52c96ea453dd6b210a86db"
+      }
+    },
+    {
+      "operation": "files.write_files",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-files.write_files.json",
+        "sha256": "99811b476e2948868e86cd1c03215ff6bfb2d51f567689c0c5836ed3691e678e"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-files.write_files.json",
+        "sha256": "8b39c68bc881f7427615c4cecfdf6987efff0c204c75dd4676caf6eef6618401"
+      }
+    },
+    {
+      "operation": "sandbox.create",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-sandbox.create.json",
+        "sha256": "9a0faecb84afa8484d6be49851cda6865e2a8b750775883abf7a86a28b56e2c8"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-sandbox.create.json",
+        "sha256": "70686f0c66c042bcc52a22a098872a2ea362d81ca666cc84b1d71713251030be"
+      }
+    },
+    {
+      "operation": "sandbox.get_info",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-sandbox.get_info.json",
+        "sha256": "3bf38a19f04e78d1b678e6ff4a20a19a7ec31ce9d7afb175518fb725c06ef0f4"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-sandbox.get_info.json",
+        "sha256": "7012d4f7d10118ce4da63ece5d5c31d6633838ed94944620cb091f4800151b6b"
+      }
+    },
+    {
+      "operation": "sandbox.is_running",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-sandbox.is_running.json",
+        "sha256": "18262c5c293aecbd4e2958acf7b636f1903ce08462707db359b3cb0088e0ea53"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-sandbox.is_running.json",
+        "sha256": "1db172f5029a088a2b7bcfcc94c1ef8bfc740c6bd425d03c8a34ee6f79821e5d"
+      }
+    },
+    {
+      "operation": "sandbox.kill",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-sandbox.kill.json",
+        "sha256": "32f8922f4974cca1ccc416596dc70551fd3d94ea8e58e98fc49759ed79c8346a"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-sandbox.kill.json",
+        "sha256": "8d1e21e012148e7879e14aba1a20c4d841ada1853904acb37c0dc4177fe7e6dc"
+      }
+    },
+    {
+      "operation": "sandbox.list",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-sandbox.list.json",
+        "sha256": "96c83d7e02256eb2d592147634df9c99b58487c8eb507eee720a96eb40426985"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-sandbox.list.json",
+        "sha256": "655c3208c97480ab42de9d7289476786ca71bab469de9afb8a757f71789b075b"
+      }
+    },
+    {
+      "operation": "sandbox.set_timeout",
+      "candidate_archive": "dist/native-pause-20261118-r2/osv-sandbox-2026.11.18-native1-linux-amd64.test-signed.tar",
+      "candidate_sha256": "1ab4db2538ca9130549fc589613ddc521dafcff4a153b93e8cbbe25d0d7c2108",
+      "python": {
+        "path": "results/e2b-2.51.0/native1/python-sandbox.set_timeout.json",
+        "sha256": "6f855a7c910b048ad67c697f880cea45384ac298d17192501f1352ea5a4ed6bf"
+      },
+      "typescript": {
+        "path": "results/e2b-2.51.0/native1/typescript-sandbox.set_timeout.json",
+        "sha256": "59c8e3fe770fc7bfe814d257fa3d34ce96ba0f3090717482aedcce2db3a91ca2"
+      }
+    }
+  ]
+}

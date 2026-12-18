@@ -1,0 +1,12 @@
+{
+  "protocol": "osv-egress-public-roots/v1",
+  "version": "2026-10-20",
+  "source_url": "https://curl.se/ca/cacert-2026-10-20.pem",
+  "upstream_checksum_url": "https://curl.se/ca/cacert-2026-10-20.pem.sha256",
+  "source_documentation": "https://curl.se/docs/caextract.html",
+  "sha256": "796f1389bfea13c0ed78f663b765baaff54a508e5483786bd6ece73c5e3e3cbe",
+  "certificate_count": 118,
+  "license": "MPL-2.0",
+  "license_url": "https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt",
+  "license_sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+}

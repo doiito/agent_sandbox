@@ -1,0 +1,12 @@
+{
+  "commit": "ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b",
+  "files": {
+    "lifecycle-python.py": "e4c996f2e93a1d3f5e0bfaacdb319ab4855fd80f97c78a60453d970c4c5f2a93",
+    "lifecycle-api-python.py": "9e6870cac8ffbbe1f7ccbe9ec034b365abdb8849f84fae5a7c83b98b5aa78b8e",
+    "lifecycle-node.ts": "c6a49983f90e5ec62769539f857913d78cbd5d2230521a86116dc5eae6d9b227",
+    "lifecycle-api-node.ts": "84e432cc54ea71f470e12ecf718bcb3f117ba54e4ede4698ea37938267e971a5",
+    "lifecycle-model-python.py": "82f953ef3a150a974b19f367e85b0e2242a674eaf607a3d4673c005cc36f93f1",
+    "paginator-python.py": "bf27f353ac6b0613abf22914aef9869cc10c2024f02faa5c4e36724224258d1b"
+  },
+  "note": "first four match the fixed matrix; additional model/paginator from same immutable upstream commit"
+}

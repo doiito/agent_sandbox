@@ -1,0 +1,9 @@
+{
+  "protocol": "osv-grpc-public-baseline/v1",
+  "release": "v2026.11.17",
+  "source": "https://github.com/doiito/agent_sandbox/releases/tag/v2026.11.17",
+  "release_archive_sha256": "c6aeaa703910e536646f67ee35e6bdaa1f24301211db46c79d3674c5f7b4ce29",
+  "member": "docs/contracts/control.descriptor.pb",
+  "sha256": "8dc5bd6dc70325f6501d8a8b0ec68d53addb15939cd5eee2ff147b6e1f00502f",
+  "expected_operations": 48
+}

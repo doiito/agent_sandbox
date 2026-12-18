@@ -1,0 +1,39 @@
+name: Controlled KVM regression
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 19 * * 0'
+permissions:
+  contents: read
+concurrency:
+  group: controlled-kvm
+  cancel-in-progress: false
+jobs:
+  runner-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require provisioned runner and protected environment
+        env:
+          ENABLED: ${{ vars.KVM_RUNNER_ENABLED }}
+        run: test "$ENABLED" = true
+  regression:
+    needs: runner-gate
+    environment: kvm-validation
+    runs-on: [self-hosted, linux, x64, osv-kvm]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Exercise provisioned candidate and inspect host
+        # The root-owned harness must deploy/hash the current candidate, obtain
+        # a host flock, run E2E and verify cleanup. Merely testing an old service
+        # is insufficient. No fork PR or arbitrary input is sent to this runner.
+        run: /usr/local/libexec/osv-sandbox-ci-regression "$GITHUB_WORKSPACE" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: kvm-regression-${{ github.sha }}
+          path: results/kvm/*.json
+          if-no-files-found: error
+          retention-days: 30

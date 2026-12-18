@@ -1,0 +1,13 @@
+# 当前OSv池验收实施前自评审
+
+2026-11-13，审查[ADR0119](../adr/0119-current-osv-pool-acceptance.md)。
+
+旧25项覆盖不能省略，也不能原样运行旧diagnostic harness后记为rc88验证。新夹具须从包内签名科学Python执行可见环境、二进制stdin、退出7、sleep和临时文件，结果绑定真实已知ready VM；不加载额外模块，不混入Linux模板。512/768/640MiB规格变化只替代旧探针内存规格，两个warm profile及cold mismatch意图保持。
+
+两租户并发上限1、active上限2、物理上限4要分开核验。任务sleep期限必须留足有界故障操作窗口并能被宿主超时/断连中止；请求未知结果不自动重试。dead VM用pidfd确认退出，不能沿用曾失败的SIGKILL后立即发请求前置条件。SIGSTOP只作用于精确VM代次/私有cgroup，finally恢复；unit SIGKILL限定main进程，不由PID字符串裸杀。
+
+生产API重启会生成新网络namespace，控制进程必须重新进入；launcher崩溃后不得由systemd自动重启掩盖owned证据，先核对服务终态及lease再显式启动。成功停止保持owner锁可独占与run/cgroup零残留检查；失败清理支持服务从未启动。
+
+保留原25个名称但明确历史diagnostic名称不再代表当前stage。能力拒绝OSv session/input_files只能证明诚实拒绝，不能证明只读输入支持，FILE与完整18场景不能因此关闭。测试通过也不能代替当前包正式性能、资源/长稳或其余40项需求。
+
+r2实施前复核：r1未运行任何用例，原因是套用了仅允许原shell的headroom参数；不能改成3槽来绕过原4槽目标。新的显式OSv私有开关只接受本方案准确组合，其他功能开关和覆盖均拒绝，继续用原预算函数及准备器宿主检查。AST等价及成组非法参数覆盖在投递前完成；产品输入保持1243项，原r1独立清理证明是新提交前提，不重跑Linux已通过业务。

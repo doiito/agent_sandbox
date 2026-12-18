@@ -19,20 +19,28 @@ type AuthPolicyFile struct {
 }
 
 type TenantPolicy struct {
-	ID                 string   `json:"id"`
-	TokenSHA256        string   `json:"token_sha256"`
-	AllowedEntrypoints []string `json:"allowed_entrypoints"`
-	RequestsPerSecond  float64  `json:"requests_per_second"`
-	Burst              int      `json:"burst"`
-	MaxConcurrent      int      `json:"max_concurrent"`
+	AllowedTemplates   *[]TemplateSelector `json:"allowed_templates,omitempty"`
+	ID                 string              `json:"id"`
+	TokenSHA256        string              `json:"token_sha256"`
+	AllowedEntrypoints []string            `json:"allowed_entrypoints"`
+	RequestsPerSecond  float64             `json:"requests_per_second"`
+	Burst              int                 `json:"burst"`
+	MaxConcurrent      int                 `json:"max_concurrent"`
+	Egress             *EgressPolicy       `json:"egress,omitempty"`
+	Ports              *PortPolicy         `json:"ports,omitempty"`
+	Inference          *InferencePolicy    `json:"inference,omitempty"`
 }
 
 type tenantRuntime struct {
-	policy TenantPolicy
-	sem    chan struct{}
-	mu     sync.Mutex
-	tokens float64
-	last   time.Time
+	policy    TenantPolicy
+	sem       chan struct{}
+	mu        sync.Mutex
+	tokens    float64
+	last      time.Time
+	egress    *egressRules
+	netSem    chan struct{}
+	portSem   chan struct{}
+	inference *inferenceRules
 }
 
 type Authenticator struct {
@@ -86,15 +94,63 @@ func LoadAuthenticator(path string) (*Authenticator, error) {
 				return nil, fmt.Errorf("tenant %q has an unsafe entrypoint", policy.ID)
 			}
 		}
-		auth.tenants[digest] = &tenantRuntime{
+		var egress *egressRules
+		if policy.AllowedTemplates != nil {
+			if len(*policy.AllowedTemplates) > 16 {
+				return nil, errors.New("at most 16 allowed_templates per tenant")
+			}
+			items := append([]TemplateSelector{}, (*policy.AllowedTemplates)...)
+			seen := map[TemplateSelector]bool{}
+			for _, item := range items {
+				if (item.Backend != "firecracker-linux" && item.Backend != "firecracker-osv") || !validSHA256Hex(item.ArtifactManifestSHA256) || seen[item] {
+					return nil, errors.New("invalid or duplicate tenant template selector")
+				}
+				seen[item] = true
+			}
+			policy.AllowedTemplates = &items
+		}
+		if policy.Egress != nil {
+			egress, err = compileEgressPolicy(*policy.Egress)
+			if err != nil {
+				return nil, fmt.Errorf("tenant %q: %w", policy.ID, err)
+			}
+			policy.Egress = &egress.policy
+		}
+		var inference *inferenceRules
+		if policy.Inference != nil {
+			inference, err = compileInferencePolicy(*policy.Inference, egress)
+			if err != nil {
+				return nil, fmt.Errorf("tenant %q: %w", policy.ID, err)
+			}
+			policy.Inference = &inference.policy
+		}
+		if policy.Ports != nil {
+			policy.Ports, err = policy.Ports.validatedCopy()
+			if err != nil {
+				return nil, fmt.Errorf("tenant %q: %w", policy.ID, err)
+			}
+		}
+		runtime := &tenantRuntime{
 			policy: policy, sem: make(chan struct{}, policy.MaxConcurrent),
 			tokens: float64(policy.Burst), last: time.Now(),
+			inference: inference,
 		}
+		if egress != nil {
+			runtime.egress = egress
+			runtime.netSem = make(chan struct{}, egress.policy.MaxConcurrent)
+		}
+		if policy.Ports != nil {
+			runtime.portSem = make(chan struct{}, policy.Ports.MaxConcurrent)
+		}
+		auth.tenants[digest] = runtime
 	}
 	return auth, nil
 }
 
 func NewSingleTokenAuthenticator(token string) *Authenticator {
+	if token == "" {
+		return nil
+	}
 	digest := sha256.Sum256([]byte(token))
 	policy := TenantPolicy{ID: "legacy", AllowedEntrypoints: []string{"*"}, RequestsPerSecond: 10_000, Burst: 10_000, MaxConcurrent: 1024}
 	return &Authenticator{tenants: map[[sha256.Size]byte]*tenantRuntime{
@@ -116,15 +172,60 @@ func (a *Authenticator) Authenticate(header string) (*tenantRuntime, bool) {
 }
 
 func (t *tenantRuntime) authorize(request RunRequest) (func(), error) {
-	allowed := false
-	for _, entrypoint := range t.policy.AllowedEntrypoints {
-		allowed = allowed || entrypoint == "*" || entrypoint == request.Entrypoint
+	if !t.allowsTemplate(request.Backend, request.ArtifactManifestSHA256) {
+		return nil, errors.New("template is not allowed for tenant")
 	}
-	if !allowed {
+	if !t.allowsEntrypoint(request.Entrypoint) {
 		return nil, errors.New("entrypoint is not allowed for tenant")
 	}
+	if err := t.consumeRequestToken(); err != nil {
+		return nil, err
+	}
+	return t.acquireConcurrent()
+}
+
+func (t *tenantRuntime) allowsTemplate(backend, digest string) bool {
+	if t == nil {
+		return false
+	}
+	if t.policy.AllowedTemplates == nil {
+		return true
+	}
+	for _, item := range *t.policy.AllowedTemplates {
+		if item.Backend == backend && item.ArtifactManifestSHA256 == digest {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *tenantRuntime) authorizeSessionCreate() (func(), error) {
+	if err := t.consumeRequestToken(); err != nil {
+		return nil, err
+	}
+	return t.acquireConcurrent()
+}
+
+func (t *tenantRuntime) authorizeSessionCommand(request SessionCommandRequest) error {
+	if !t.allowsEntrypoint(request.Entrypoint) {
+		return errors.New("entrypoint is not allowed for tenant")
+	}
+	return t.consumeRequestToken()
+}
+
+func (t *tenantRuntime) allowsEntrypoint(entrypoint string) bool {
+	for _, allowed := range t.policy.AllowedEntrypoints {
+		if allowed == "*" || allowed == entrypoint {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *tenantRuntime) consumeRequestToken() error {
 	now := time.Now()
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	elapsed := now.Sub(t.last).Seconds()
 	t.tokens += elapsed * t.policy.RequestsPerSecond
 	if t.tokens > float64(t.policy.Burst) {
@@ -132,11 +233,13 @@ func (t *tenantRuntime) authorize(request RunRequest) (func(), error) {
 	}
 	t.last = now
 	if t.tokens < 1 {
-		t.mu.Unlock()
-		return nil, ErrBusy
+		return ErrBusy
 	}
 	t.tokens--
-	t.mu.Unlock()
+	return nil
+}
+
+func (t *tenantRuntime) acquireConcurrent() (func(), error) {
 	select {
 	case t.sem <- struct{}{}:
 		return func() { <-t.sem }, nil

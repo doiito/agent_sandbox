@@ -48,6 +48,38 @@ coverage*.out
 /deploy/validation/
 /examples/config.validation.json
 /results/
+# Keep only small CI/contract inputs and provenance metadata; large runtimes,
+# guest images, offline bundles, allocator binaries, and validation outputs stay local.
+/assets/*
+!/assets/allocators/
+!/assets/bash/
+!/assets/build/
+!/assets/contracts/
+!/assets/offline/
+!/assets/osv-native/
+!/assets/trust/
+/assets/allocators/*
+!/assets/allocators/mimalloc/
+/assets/allocators/mimalloc/*
+!/assets/allocators/mimalloc/README.md
+!/assets/allocators/mimalloc/source-lock.json
+!/assets/allocators/mimalloc/crates/
+!/assets/allocators/mimalloc/sources/
+!/assets/allocators/mimalloc/sysroots/
+/assets/bash/*
+!/assets/bash/README.md
+!/assets/bash/source-lock.json
+/assets/build/*
+!/assets/build/cargo-vendor/
+!/assets/build/go-tools/
+!/assets/build/protoc/
+!/assets/build/python-validation/
+!/assets/build/schemas/
+!/assets/build/typescript/
+/assets/offline/*
+!/assets/offline/README.md
+/assets/osv-native/*
+!/assets/osv-native/README.md
 /bench-results/
 /run/
 /tmp/
@@ -55,8 +87,8 @@ coverage*.out
 *.jsonl
 *.pid
 *.sock
-core
-core.*
+/core
+/core.*
 
 # Local configuration and secrets
 .env
@@ -64,6 +96,8 @@ core.*
 !.env.example
 *.key
 *.pem
+# Versioned public trust data; private keys and test credentials stay ignored.
+!assets/trust/mozilla-2026-10-20/cacert.pem
 *.crt
 *.cer
 *.p12
@@ -88,3 +122,5 @@ Thumbs.db
 *.swp
 *.swo
 *~
+__pycache__/
+*.pyc

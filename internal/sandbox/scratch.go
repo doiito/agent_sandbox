@@ -12,7 +12,11 @@ import (
 )
 
 func buildScratchTemplate(config Config) (string, error) {
-	path := filepath.Join(config.RunRoot, fmt.Sprintf(".scratch-template-%d.ext4", config.LinuxGuest.ScratchMiB))
+	prefix := ".scratch-template-"
+	if config.TemplateID != "" {
+		prefix += config.TemplateID + "-"
+	}
+	path := filepath.Join(config.RunRoot, fmt.Sprintf("%s%d.ext4", prefix, config.LinuxGuest.ScratchMiB))
 	temporary := path + ".new"
 	_ = os.Remove(temporary)
 	file, err := os.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
@@ -29,7 +33,7 @@ func buildScratchTemplate(config Config) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, config.LinuxGuest.MkfsPath,
+	command := mkfsCommand(ctx, *config.LinuxGuest,
 		"-q", "-F", "-O", "^has_journal", "-U", "00000000-0000-0000-0000-000000000001",
 		"-L", "agent-scratch", temporary)
 	if output, err := command.CombinedOutput(); err != nil {
@@ -47,4 +51,12 @@ func buildScratchTemplate(config Config) (string, error) {
 		return "", fmt.Errorf("scratch template size is not %s bytes", strconv.FormatInt(size, 10))
 	}
 	return path, nil
+}
+
+func mkfsCommand(ctx context.Context, guest LinuxGuestConfig, args ...string) *exec.Cmd {
+	if guest.MkfsLoaderPath == "" {
+		return exec.CommandContext(ctx, guest.MkfsPath, args...)
+	}
+	loaderArgs := append([]string{"--library-path", guest.MkfsLibraryPath, guest.MkfsPath}, args...)
+	return exec.CommandContext(ctx, guest.MkfsLoaderPath, loaderArgs...)
 }

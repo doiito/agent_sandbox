@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"flag"
 	"log/slog"
 	"net/http"
@@ -11,16 +13,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/doiito/agent_sandbox/internal/controlgrpc"
 	"github.com/doiito/agent_sandbox/internal/sandbox"
 )
 
 func main() {
 	configPath := flag.String("config", "config.json", "path to JSON configuration")
+	requireProduction := flag.Bool("require-production", false, "refuse to start unless production=true")
 	doctor := flag.Bool("doctor", false, "run host readiness checks and exit")
 	flag.Parse()
 
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	config, err := loadConfig(*configPath)
+	config, err := loadConfig(*configPath, *requireProduction)
 	if err != nil {
 		log.Error("load configuration", "error", err)
 		os.Exit(1)
@@ -61,39 +65,84 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	server := &http.Server{
-		Addr:              config.Listen,
-		Handler:           sandbox.NewAPIWithAuthenticator(runner, auth, log),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      time.Duration(config.Limits.MaxTimeoutMS+10_000) * time.Millisecond,
-		IdleTimeout:       30 * time.Second,
-		MaxHeaderBytes:    16 << 10,
-	}
+	var controlTLS, previewTLS *tls.Config
 	if config.Production {
-		server.TLSConfig, err = sandbox.LoadServerTLS(config.TLS)
+		controlTLS, err = sandbox.LoadServerTLS(config.TLS)
 		if err != nil {
 			log.Error("load mTLS configuration", "error", err)
 			os.Exit(1)
 		}
 	}
-	log.Info("osv sandbox listening", "address", server.Addr, "backend", config.Backend, "production", config.Production)
+	if config.Preview != nil {
+		previewTLS, err = sandbox.LoadPreviewTLS(config.Preview)
+		if err != nil {
+			log.Error("load preview TLS configuration", "error", err)
+			os.Exit(1)
+		}
+	}
+	handler, previewHandler, err := sandbox.NewAPIWithTelemetry(runner, auth, log, config.EgressSocket, config.Preview, config.OTLP)
+	if err != nil {
+		log.Error("configure API services", "error", err)
+		os.Exit(1)
+	}
+	grpcHandler, err := controlgrpc.New(handler, auth)
+	if err != nil {
+		_ = closeTelemetry(handler)
+		log.Error("configure native gRPC control", "error", err)
+		os.Exit(1)
+	}
+	handler = grpcHandler
+	server := &http.Server{
+		Addr:              config.Listen,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      time.Duration(config.Limits.MaxTimeoutMS+10_000) * time.Millisecond,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+		TLSConfig:         controlTLS,
+	}
+	var previewServer *http.Server
+	if config.Preview != nil {
+		previewServer = &http.Server{Addr: config.Preview.Listen, Handler: previewHandler, TLSConfig: previewTLS,
+			ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
+			TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){}}
+	}
 	shutdownContext, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	go func() {
-		<-shutdownContext.Done()
-		deadline, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = server.Shutdown(deadline)
-	}()
-	serve := server.ListenAndServe
-	if config.Production {
-		serve = func() error { return server.ListenAndServeTLS("", "") }
+	var shutdownManager func()
+	if manager, local := runner.(*sandbox.Manager); local {
+		shutdownManager = func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if err := manager.Shutdown(cleanup); err != nil {
+				log.Error("cleanup local runtime", "error", err)
+			}
+		}
+		if err := manager.StartWarmPool(shutdownContext, nil); err != nil {
+			log.Error("initialize local runtime", "error", err)
+			shutdownManager()
+			os.Exit(1)
+		}
+		defer shutdownManager()
 	}
-	if err := serve(); err != nil && err != http.ErrServerClosed {
+	log.Info("osv sandbox listening", "address", server.Addr, "backend", config.Backend, "production", config.Production)
+	if err := serveServers(shutdownContext, server, previewServer); err != nil {
 		log.Error("server stopped", "error", err)
+		if shutdownManager != nil {
+			shutdownManager()
+		}
 		os.Exit(1)
 	}
 }
 
-func loadConfig(path string) (sandbox.Config, error) { return sandbox.LoadConfig(path) }
+func loadConfig(path string, requireProduction bool) (sandbox.Config, error) {
+	config, err := sandbox.LoadConfig(path)
+	if err != nil {
+		return sandbox.Config{}, err
+	}
+	if requireProduction && !config.Production {
+		return sandbox.Config{}, errors.New("this API instance requires production=true")
+	}
+	return config, nil
+}

@@ -1,0 +1,15 @@
+# 宿主代码控制实施复核
+
+2026-11-05，按ADR-0049功能优先及一般安全基线，对ADR-0070的实现和证据作自评审。
+
+独立Unix launcher连接及guest5003连接不持有同步命令锁；HTTP测试同时锁住client.mu和Session.opMu，全部九条代码路由完成。跨tenant对九条路由均404且不访问guest；直接launcher错误归属返回closed，原会话继续。清理、查询不受解释器entrypoint准入限制。
+
+execute发出之前保留执行ID绑定，丢ACK仍可查询/取消，重复执行拒绝；执行查询不能改context/generation，语言缓存不能改绑。guest新增未知执行取消占位，明确无started，真实双架构QEMU证明延迟提交不执行，正在执行的其他任务不受影响。
+
+协议错误关闭唯一owner并释放原VM和active账本；常规传输断线保持owner。审计写入在修改前或后失败均关闭owner，前置失败不发送guest请求。测试使用真实Unix流量及真实资源账本；宿主的VM进程部分为夹具，不当作实际KVM回收证明。
+
+签名v5绑定运行时profile，使用真实Ed25519证明未重签变更拒绝、重签变更接受；旧profile拒绝附加代码profile。CPU校验覆盖每个报告的core，缺少特性或架构不符拒绝。capability仅在签名特性和实际backend均启用时声明，模板及tenant解释器策略过滤语言，复制结果不暴露可修改的原profile。
+
+输出保留JSON整数和false/空字符串，完成状态不提前结束分页；绑定、序号、终态和取消占位均有正反例。首次测试的符号名称/夹具可执行权限问题已修复；sandbox禁止Unix socket和写默认Go缓存的失败以授权宿主重跑完成，原始日志保留。归档阶段ARM parent ELF需从module bootstrap记录读取摘要，修正后校验通过才删除副本。
+
+宿主完整race、vet及Rust原生66项/一项compile-fail doctest通过；双架构同33输入各16组QEMU通过，四个真实ELF通过静态musl/mimalloc检查。仍未验收代码模板签名产物、真实vsock、两SDK/MCP、最终离线候选与同包KVM、64MiB及启动性能。E2B分子保持23，不关闭完整40项。

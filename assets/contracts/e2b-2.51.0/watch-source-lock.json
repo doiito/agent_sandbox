@@ -1,0 +1,21 @@
+{
+  "schema": "e2b-watch-source-lock/v1",
+  "commit": "ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b",
+  "sources": {
+    "watch-handle-python.py": {
+      "path": "packages/python-sdk/e2b/sandbox_sync/filesystem/watch_handle.py",
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/python-sdk/e2b/sandbox_sync/filesystem/watch_handle.py",
+      "sha256": "bdd6224f24a86d8fada2b26d7fbea7215a62840ecc0e8742ff20cb978a986ac3"
+    },
+    "watch-events-python.py": {
+      "path": "packages/python-sdk/e2b/sandbox/filesystem/watch_handle.py",
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/python-sdk/e2b/sandbox/filesystem/watch_handle.py",
+      "sha256": "352000d488baed95473b803425a57aaf93a0675e256d70cc1b4215ff989b2755"
+    },
+    "watch-handle-node.ts": {
+      "path": "packages/js-sdk/src/sandbox/filesystem/watchHandle.ts",
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/js-sdk/src/sandbox/filesystem/watchHandle.ts",
+      "sha256": "2d1f15cbc70346f83a160b0743bc54a485cc0f2fb398595c6e0821ab66a7dfff"
+    }
+  }
+}

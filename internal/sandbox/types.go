@@ -8,9 +8,14 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/doiito/agent_sandbox/internal/otlp"
 )
 
 var ErrBusy = errors.New("sandbox capacity exhausted")
+var ErrUnavailable = errors.New("sandbox service unavailable")
+var ErrTemplateMismatch = errors.New("selected backend or artifact manifest does not match active template")
+var ErrInvalidSelector = errors.New("backend and artifact_manifest_sha256 must be provided together as a lowercase SHA-256 digest")
 
 type Artifact struct {
 	Path   string `json:"path"`
@@ -54,10 +59,12 @@ type JailerConfig struct {
 }
 
 type LinuxGuestConfig struct {
-	ScratchMiB int    `json:"scratch_mib"`
-	InputMiB   int    `json:"input_mib,omitempty"`
-	VsockPort  uint32 `json:"vsock_port"`
-	MkfsPath   string `json:"mkfs_path"`
+	ScratchMiB      int    `json:"scratch_mib"`
+	InputMiB        int    `json:"input_mib,omitempty"`
+	VsockPort       uint32 `json:"vsock_port"`
+	MkfsPath        string `json:"mkfs_path"`
+	MkfsLoaderPath  string `json:"mkfs_loader_path,omitempty"`
+	MkfsLibraryPath string `json:"mkfs_library_path,omitempty"`
 }
 
 type ArtifactManifestConfig struct {
@@ -74,24 +81,33 @@ type TLSConfig struct {
 }
 
 type Config struct {
-	Listen             string                  `json:"listen"`
-	ArtifactRoot       string                  `json:"artifact_root"`
-	RunRoot            string                  `json:"run_root"`
-	Backend            string                  `json:"backend"`
-	HypervisorPath     string                  `json:"hypervisor_path"`
-	Jailer             *JailerConfig           `json:"jailer,omitempty"`
-	LinuxGuest         *LinuxGuestConfig       `json:"linux_guest,omitempty"`
-	Kernel             Artifact                `json:"kernel"`
-	Image              Artifact                `json:"image"`
-	AllowedEntrypoints []string                `json:"allowed_entrypoints"`
-	Defaults           Defaults                `json:"defaults"`
-	Limits             Limits                  `json:"limits"`
-	Production         bool                    `json:"production,omitempty"`
-	LauncherSocket     string                  `json:"launcher_socket,omitempty"`
-	ArtifactManifest   *ArtifactManifestConfig `json:"artifact_manifest,omitempty"`
-	AuthPolicyPath     string                  `json:"auth_policy_path,omitempty"`
-	TLS                *TLSConfig              `json:"tls,omitempty"`
-	AuditLogPath       string                  `json:"audit_log_path,omitempty"`
+	OTLP                 *otlp.Config            `json:"otlp,omitempty"`
+	Preview              *PreviewConfig          `json:"preview,omitempty"`
+	TemplateID           string                  `json:"template_id,omitempty"`
+	Templates            []TemplateConfig        `json:"templates,omitempty"`
+	EgressSocket         string                  `json:"egress_socket,omitempty"`
+	SessionMaxLifetimeMS int                     `json:"session_max_lifetime_ms,omitempty"`
+	Listen               string                  `json:"listen"`
+	ArtifactRoot         string                  `json:"artifact_root"`
+	RunRoot              string                  `json:"run_root"`
+	Backend              string                  `json:"backend"`
+	HypervisorPath       string                  `json:"hypervisor_path"`
+	VMExecutionControl   bool                    `json:"vm_execution_control,omitempty"`
+	Jailer               *JailerConfig           `json:"jailer,omitempty"`
+	LinuxGuest           *LinuxGuestConfig       `json:"linux_guest,omitempty"`
+	Kernel               Artifact                `json:"kernel"`
+	Image                Artifact                `json:"image"`
+	AllowedEntrypoints   []string                `json:"allowed_entrypoints"`
+	Defaults             Defaults                `json:"defaults"`
+	Limits               Limits                  `json:"limits"`
+	VMCapacity           *VMCapacityConfig       `json:"vm_capacity,omitempty"`
+	WarmPool             *WarmPoolConfig         `json:"warm_pool,omitempty"`
+	Production           bool                    `json:"production,omitempty"`
+	LauncherSocket       string                  `json:"launcher_socket,omitempty"`
+	ArtifactManifest     *ArtifactManifestConfig `json:"artifact_manifest,omitempty"`
+	AuthPolicyPath       string                  `json:"auth_policy_path,omitempty"`
+	TLS                  *TLSConfig              `json:"tls,omitempty"`
+	AuditLogPath         string                  `json:"audit_log_path,omitempty"`
 }
 
 func (c *Config) ApplyDefaults() {
@@ -105,7 +121,7 @@ func (c *Config) ApplyDefaults() {
 		c.Backend = "qemu"
 	}
 	if c.HypervisorPath == "" {
-		if c.Backend == "firecracker" || c.Backend == "firecracker-linux" {
+		if c.Backend == "firecracker" || c.Backend == "firecracker-linux" || c.Backend == "firecracker-osv" {
 			c.HypervisorPath = "firecracker"
 		} else {
 			c.HypervisorPath = "qemu-system-x86_64"
@@ -166,7 +182,7 @@ func (c *Config) ApplyDefaults() {
 	if len(c.AllowedEntrypoints) == 0 {
 		if c.Backend == "firecracker-linux" {
 			c.AllowedEntrypoints = []string{"/bin/sh"}
-		} else {
+		} else if c.Backend != "firecracker-osv" {
 			c.AllowedEntrypoints = []string{"/agent"}
 		}
 	}
@@ -197,17 +213,39 @@ func (c *Config) ApplyDefaults() {
 	if c.Defaults.TimeoutMS == 0 {
 		c.Defaults.TimeoutMS = 30_000
 	}
+	c.applyCapacityDefaults()
+	c.applyWarmPoolDefaults()
 }
 
 func (c Config) Validate() error {
+	if err := validateAPITelemetry(c.OTLP); err != nil {
+		return err
+	}
+	if c.Preview != nil {
+		if !c.Production {
+			return errors.New("preview requires production mode with signed templates and tenant policy")
+		}
+		if err := c.Preview.validate(); err != nil {
+			return err
+		}
+		if c.Preview.Listen == c.Listen {
+			return errors.New("preview must use a separate listener")
+		}
+	}
+	if c.EgressSocket != "" && (!filepath.IsAbs(c.EgressSocket) || filepath.Clean(c.EgressSocket) != c.EgressSocket || len(c.EgressSocket) > 100) {
+		return errors.New("egress_socket must be a canonical absolute Unix socket path of at most 100 bytes")
+	}
+	if c.SessionMaxLifetimeMS != 0 && (c.SessionMaxLifetimeMS < sessionMinTTLMS || c.SessionMaxLifetimeMS > sessionMaxLifetimeMS) {
+		return errors.New("session_max_lifetime_ms must be 0 or in [1000,600000]")
+	}
 	if c.ArtifactRoot == "" {
 		return errors.New("artifact_root is required")
 	}
-	if c.Backend != "qemu" && c.Backend != "firecracker" && c.Backend != "firecracker-linux" {
-		return fmt.Errorf("backend must be qemu, firecracker, or firecracker-linux, got %q", c.Backend)
+	if c.Backend != "qemu" && c.Backend != "firecracker" && c.Backend != "firecracker-linux" && c.Backend != "firecracker-osv" {
+		return fmt.Errorf("unsupported backend %q", c.Backend)
 	}
 	if c.Jailer != nil {
-		if c.Backend != "firecracker" && c.Backend != "firecracker-linux" {
+		if c.Backend != "firecracker" && c.Backend != "firecracker-linux" && c.Backend != "firecracker-osv" {
 			return errors.New("jailer is only valid with a Firecracker backend")
 		}
 		if c.Jailer.UID < 1 || c.Jailer.GID < 1 {
@@ -216,7 +254,7 @@ func (c Config) Validate() error {
 		if c.Jailer.CgroupVersion != 2 {
 			return errors.New("only jailer cgroup_version=2 is supported")
 		}
-		if c.Jailer.MemoryOverheadMiB < 1 || c.Jailer.NoFileLimit < 32 {
+		if c.Jailer.MemoryOverheadMiB < 1 || c.Jailer.MemoryOverheadMiB > 1<<20 || c.Jailer.NoFileLimit < 32 {
 			return errors.New("invalid jailer memory overhead or no-file limit")
 		}
 		if c.Jailer.IdentityPoolSize < 0 || c.Jailer.IdentityPoolSize > 65536 ||
@@ -230,7 +268,7 @@ func (c Config) Validate() error {
 			return errors.New("invalid jailer parent_cgroup")
 		}
 		if c.Jailer.CPUPeriodUS < 1_000 || c.Jailer.CPUPeriodUS > 1_000_000 ||
-			c.Jailer.CPUQuotaPerVCPUUS < 1_000 || c.Jailer.PidsMax < 8 || c.Jailer.FileSizeLimitMiB < 1 {
+			c.Jailer.CPUQuotaPerVCPUUS < 1_000 || c.Jailer.PidsMax < 8 || c.Jailer.PidsMax > 1<<20 || c.Jailer.FileSizeLimitMiB < 1 {
 			return errors.New("invalid jailer cpu, pids, or file-size limit")
 		}
 		if c.Jailer.IOReadBPS < 0 || c.Jailer.IOWriteBPS < 0 {
@@ -253,15 +291,33 @@ func (c Config) Validate() error {
 		if c.LinuxGuest.VsockPort < 1024 {
 			return errors.New("linux_guest vsock_port must be at least 1024")
 		}
+		if (c.LinuxGuest.MkfsLoaderPath == "") != (c.LinuxGuest.MkfsLibraryPath == "") {
+			return errors.New("mkfs loader and library path must be configured together")
+		}
+		if c.Production && (!filepath.IsAbs(c.LinuxGuest.MkfsPath) ||
+			(c.LinuxGuest.MkfsLoaderPath != "" && (!filepath.IsAbs(c.LinuxGuest.MkfsLoaderPath) || !filepath.IsAbs(c.LinuxGuest.MkfsLibraryPath)))) {
+			return errors.New("production mkfs paths must be absolute")
+		}
 		if c.Limits.MaxOutputByte < 16*1024 {
 			return errors.New("firecracker-linux requires max_output_bytes of at least 16384")
 		}
 	} else if c.LinuxGuest != nil {
 		return errors.New("linux_guest is only valid with backend=firecracker-linux")
 	}
+	if c.Backend == "firecracker-osv" {
+		if c.Jailer == nil {
+			return errors.New("firecracker-osv requires jailer")
+		}
+		if c.Image.Format != "" && c.Image.Format != "raw" {
+			return errors.New("firecracker-osv requires a raw image")
+		}
+		if c.Limits.MaxOutputByte < 16*1024 {
+			return errors.New("firecracker-osv requires max_output_bytes of at least 16384")
+		}
+	}
 	if c.Production {
-		if c.Backend != "firecracker-linux" {
-			return errors.New("production mode currently requires backend=firecracker-linux")
+		if c.Backend != "firecracker-linux" && c.Backend != "firecracker-osv" {
+			return errors.New("production mode requires a signed Linux or OSv Firecracker backend")
 		}
 		if c.LauncherSocket == "" || !strings.HasPrefix(c.LauncherSocket, "/") {
 			return errors.New("production mode requires an absolute launcher_socket")
@@ -283,16 +339,28 @@ func (c Config) Validate() error {
 			return errors.New("production mode requires an absolute audit_log_path")
 		}
 	} else if c.ArtifactManifest != nil {
-		return errors.New("artifact_manifest is only accepted with production=true")
+		if c.Backend != "firecracker-osv" {
+			return errors.New("non-production artifact_manifest requires backend=firecracker-osv")
+		}
+		if c.ArtifactManifest.Path == "" || c.ArtifactManifest.SignaturePath == "" ||
+			c.ArtifactManifest.PublicKeyPath == "" || c.ArtifactManifest.SBOMPath == "" {
+			return errors.New("OSv diagnostic artifact_manifest requires manifest, signature, public key, and SBOM paths")
+		}
 	}
 	if c.Limits.MaxConcurrent < 1 || c.Limits.MaxConcurrent > 1024 {
 		return errors.New("max_concurrent must be in [1,1024]")
 	}
-	if c.Limits.MinMemoryMiB < 16 || c.Limits.MaxMemoryMiB < c.Limits.MinMemoryMiB {
+	if c.Limits.MinMemoryMiB < 16 || c.Limits.MaxMemoryMiB < c.Limits.MinMemoryMiB || c.Limits.MaxMemoryMiB > 1<<20 {
 		return errors.New("invalid memory limits")
 	}
-	if c.Limits.MaxVCPUs < 1 || c.Limits.MaxTimeoutMS < 1 || c.Limits.MaxOutputByte < 1024 {
+	if c.Limits.MaxVCPUs < 1 || c.Limits.MaxVCPUs > 1024 || c.Limits.MaxTimeoutMS < 1 || c.Limits.MaxOutputByte < 1024 {
 		return errors.New("invalid cpu, timeout, or output limit")
+	}
+	if err := c.validateCapacity(); err != nil {
+		return err
+	}
+	if err := c.validateWarmPool(); err != nil {
+		return err
 	}
 	if c.Production && c.Limits.MaxOutputByte > 1<<20 {
 		return errors.New("production max_output_bytes must not exceed 1 MiB")
@@ -309,22 +377,32 @@ func (c Config) Validate() error {
 		if !strings.HasPrefix(entry, "/") || strings.ContainsAny(entry, " \t\r\n;!&$") {
 			return fmt.Errorf("unsafe allowed entrypoint %q", entry)
 		}
+		if c.Backend == "firecracker-osv" && !validOSvModulePath(entry) {
+			return fmt.Errorf("invalid OSv module path %q", entry)
+		}
 	}
-	return nil
+	return c.validateTemplates()
 }
 
 type RunRequest struct {
-	Entrypoint string      `json:"entrypoint"`
-	Args       []string    `json:"args,omitempty"`
-	MemoryMiB  int         `json:"memory_mib,omitempty"`
-	VCPUs      int         `json:"vcpus,omitempty"`
-	TimeoutMS  int         `json:"timeout_ms,omitempty"`
-	Network    string      `json:"network,omitempty"`
-	InputFiles []InputFile `json:"input_files,omitempty"`
-	jobID      string
-	jailUID    int
-	jailGID    int
-	tenantID   string
+	Entrypoint             string            `json:"entrypoint"`
+	Backend                string            `json:"backend,omitempty"`
+	ArtifactManifestSHA256 string            `json:"artifact_manifest_sha256,omitempty"`
+	Args                   []string          `json:"args,omitempty"`
+	Environment            map[string]string `json:"environment,omitempty"`
+	Cwd                    string            `json:"cwd,omitempty"`
+	Stdin                  []byte            `json:"stdin"`
+	MemoryMiB              int               `json:"memory_mib,omitempty"`
+	VCPUs                  int               `json:"vcpus,omitempty"`
+	TimeoutMS              int               `json:"timeout_ms,omitempty"`
+	Network                string            `json:"network,omitempty"`
+	InputFiles             []InputFile       `json:"input_files,omitempty"`
+	jobID                  string
+	jailUID                int
+	jailGID                int
+	tenantID               string
+	poolKey                string
+	startupStarted         time.Time
 }
 
 type InputFile struct {
@@ -364,6 +442,20 @@ func (r *RunRequest) Normalize(c Config) {
 }
 
 func (r RunRequest) Validate(c Config) error {
+	if err := r.ValidateArguments(c); err != nil {
+		return err
+	}
+	if r.Network == "proxy" && c.EgressSocket == "" {
+		return errors.New("guest proxy egress service is not configured")
+	}
+	return nil
+}
+
+// ValidateArguments checks request shape and published limits. Gateways such
+// as MCP have authenticated capabilities, not the launcher's private paths.
+// Deployment validation and signed/tenant policy remain mandatory at the API
+// and manager boundaries through Validate and their authorization checks.
+func (r RunRequest) ValidateArguments(c Config) error {
 	allowed := false
 	for _, entry := range c.AllowedEntrypoints {
 		allowed = allowed || r.Entrypoint == entry
@@ -371,8 +463,31 @@ func (r RunRequest) Validate(c Config) error {
 	if !allowed {
 		return fmt.Errorf("entrypoint %q is not allowed", r.Entrypoint)
 	}
-	if r.Network != "none" {
-		return errors.New("only network=none is implemented; use a policy egress proxy before enabling networking")
+	if r.Network != "none" && (r.Network != "proxy" || c.Backend != "firecracker-linux" && c.Backend != "firecracker-osv") {
+		return errors.New("network must be none, or proxy on a supported signed backend")
+	}
+	switch c.Backend {
+	case "firecracker-linux":
+		if err := validateSessionEnvironment(r.Environment, r.Cwd); err != nil {
+			return err
+		}
+		if len(r.Stdin) > linuxJobStdinMaxBytes {
+			return errors.New("Linux job stdin exceeds 16 KiB")
+		}
+	case "firecracker-osv":
+		if _, err := validateOSvEnvironment(r.Environment); err != nil {
+			return err
+		}
+		if len(r.Stdin) > osvJobStdinMaxBytes {
+			return errors.New("OSv stdin exceeds 16 KiB")
+		}
+		if r.Cwd != "" {
+			return errors.New("cwd requires backend=firecracker-linux")
+		}
+	default:
+		if len(r.Environment) != 0 || r.Cwd != "" || r.Stdin != nil {
+			return errors.New("execution inputs are unsupported by this backend")
+		}
 	}
 	if r.MemoryMiB < c.Limits.MinMemoryMiB || r.MemoryMiB > c.Limits.MaxMemoryMiB {
 		return fmt.Errorf("memory_mib must be in [%d,%d]", c.Limits.MinMemoryMiB, c.Limits.MaxMemoryMiB)
@@ -386,33 +501,14 @@ func (r RunRequest) Validate(c Config) error {
 	if len(r.Args) > 64 {
 		return errors.New("at most 64 arguments are allowed")
 	}
-	if len(r.InputFiles) > 64 {
-		return errors.New("at most 64 input files are allowed")
+	if err := validateInputFiles(r.InputFiles); err != nil {
+		return err
 	}
-	inputBytes := 0
-	seenInputPaths := make(map[string]struct{}, len(r.InputFiles))
-	for _, input := range r.InputFiles {
-		clean := filepath.Clean(input.Path)
-		if input.Path == "" || filepath.IsAbs(input.Path) || clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || clean != input.Path {
-			return errors.New("input file paths must be clean relative paths")
-		}
-		if _, exists := seenInputPaths[clean]; exists {
-			return errors.New("duplicate input file path")
-		}
-		seenInputPaths[clean] = struct{}{}
-		if input.Mode != 0 && input.Mode != 0o444 {
-			return errors.New("input files are data-only and mode must be 0444")
-		}
-		inputBytes += len(input.Data)
-	}
-	if inputBytes > 512*1024 {
-		return errors.New("input files exceed 512 KiB")
-	}
-	if c.Backend != "firecracker-linux" && len(r.InputFiles) != 0 {
-		return errors.New("input files require backend=firecracker-linux")
+	if c.Backend != "firecracker-linux" && c.Backend != "firecracker-osv" && len(r.InputFiles) != 0 {
+		return errors.New("input files require a supported Linux or OSv template")
 	}
 	argumentLimit := 256
-	if c.Backend == "firecracker-linux" {
+	if c.Backend == "firecracker-linux" || c.Backend == "firecracker-osv" {
 		argumentLimit = 4096
 	}
 	totalArgumentBytes := 0
@@ -422,14 +518,18 @@ func (r RunRequest) Validate(c Config) error {
 		}
 		totalArgumentBytes += len(arg)
 		for _, ch := range arg {
-			if unicode.IsControl(ch) || c.Backend != "firecracker-linux" && ch == '$' {
+			if unicode.IsControl(ch) || (c.Backend != "firecracker-linux" && c.Backend != "firecracker-osv" && ch == '$') {
 				return errors.New("arguments contain a character forbidden by this backend")
 			}
 		}
 	}
-	if c.Backend == "firecracker-linux" {
+	if c.Backend == "firecracker-linux" || c.Backend == "firecracker-osv" {
+		if c.Backend == "firecracker-osv" {
+			// The OSv module path becomes argv[0] inside the guest.
+			totalArgumentBytes += len(r.Entrypoint)
+		}
 		if totalArgumentBytes > 32*1024 {
-			return errors.New("Linux guest arguments exceed 32 KiB")
+			return errors.New("guest arguments exceed 32 KiB")
 		}
 		return nil
 	}
@@ -445,22 +545,31 @@ func (r RunRequest) Validate(c Config) error {
 }
 
 type RunResult struct {
-	ID              string          `json:"id"`
-	State           string          `json:"state"`
-	Backend         string          `json:"backend"`
-	ExitCode        int             `json:"exit_code"`
-	TimedOut        bool            `json:"timed_out"`
-	Duration        time.Duration   `json:"-"`
-	DurationMS      int64           `json:"duration_ms"`
-	Output          string          `json:"output"`
-	OutputTruncated bool            `json:"output_truncated"`
-	ProtocolOK      bool            `json:"protocol_ok"`
-	GuestResult     json.RawMessage `json:"guest_result,omitempty"`
+	TemplateID             string          `json:"template_id,omitempty"`
+	ArtifactManifestSHA256 string          `json:"artifact_manifest_sha256,omitempty"`
+	ID                     string          `json:"id"`
+	State                  string          `json:"state"`
+	Backend                string          `json:"backend"`
+	ExitCode               int             `json:"exit_code"`
+	TimedOut               bool            `json:"timed_out"`
+	Duration               time.Duration   `json:"-"`
+	DurationMS             int64           `json:"duration_ms"`
+	Output                 string          `json:"output"`
+	OutputTruncated        bool            `json:"output_truncated"`
+	ProtocolOK             bool            `json:"protocol_ok"`
+	GuestResult            json.RawMessage `json:"guest_result,omitempty"`
+	StartupMode            string          `json:"startup_mode,omitempty"`
+	StartupDurationUS      int64           `json:"startup_duration_us,omitempty"`
+	StartupTiming          *StartupTiming  `json:"startup_timing,omitempty"`
+	VMBootDurationUS       int64           `json:"vm_boot_duration_us,omitempty"`
 }
 
 type DoctorReport struct {
-	Ready  bool          `json:"ready"`
-	Checks []DoctorCheck `json:"checks"`
+	Ready       bool                `json:"ready"`
+	Checks      []DoctorCheck       `json:"checks"`
+	VMCapacity  *VMCapacitySnapshot `json:"vm_capacity,omitempty"`
+	VMInstances *VMInstanceSnapshot `json:"vm_instances,omitempty"`
+	WarmPool    *WarmPoolSnapshot   `json:"warm_pool,omitempty"`
 }
 
 type DoctorCheck struct {

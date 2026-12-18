@@ -1,0 +1,13 @@
+# Guest代码服务实施前自评审
+
+日期：2026-11-05；结论：可以实施，功能验收待真实测试；对应ADR-0068。
+
+Manager只在专属actor线程持有解释器Process。服务监听线程拥有Manager并负责其shutdown/join，短连接线程只持有Client；撤权同时发出actor停止信号，监听线程随后停止接受、join Manager、join控制线程。租期到期走同一路径，即使没有新连接也回收实际工作负载。Client新增带绝对期限的内部调用，取租期和原两秒上限的较小值；actor逐条检查期限及停止信号，避免批处理期间继续接受已撤销工作。
+
+权限在本VM内单向从Pending变为Prepared或Legacy，再到Revoked。Pending仅供内部预启动；准备失败、one-shot或poisoned状态都撤销服务。Prepared核对原binding，重复同步不能改绑。legacy主命令没有独立session_id字段，沿用可信host CID授权前提，首次合法代码信封原子锁定session_id，此后拒绝其他ID；这不替代host端owner/session核验。
+
+外部操作在非阻塞连接中按总期限读单行JSON、写单行响应。128KiB输入、256KiB输出上限，最多4个物理控制线程，已结束线程join后才补位；独立16条actor队列保持原限制。断开提交响应不取消已经接受的执行，调用方使用事先生成的执行ID查询，不能重放。异常身份、未知字段/操作、有界错误与分页内容均沿正式类型处理。
+
+预启动仅调用内部Default和Info，等待kernel v2及真实Idle；不执行用户cell，不写工作目录。main在服务启动成功后才输出ready，prepare同步权限在ACK写出之前，退出先关闭服务再poweroff。新服务按明确启动参数启用，旧模板保持原启动路径；实际vsock入口、签名模板、SDK/API与同包KVM后续单独验收，不以Unix传输夹具冒充真实vsock。
+
+回归采用受影响范围：解析/权限/连接/停止的native测试，加双架构PID1中真实解释器与默认helper的主处理器/服务集成；覆盖并行shell、watch、代码控制、断线查询、取消/重启、准备前拒绝和ACK交接、租期/关闭零cgroup。完整候选CI留到公开API/SDK与模板冻结，避免逐次全量重复。现有worker的生产启动期限源码为30秒，40秒是验证器ready观察窗口；上一阶段文字将两者混同，本轮明确区分，负向观察45秒不改变生产期限。

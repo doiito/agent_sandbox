@@ -1,0 +1,18 @@
+{
+  "protocol": "osv-fixed-protobuf-go-generators/v1",
+  "tools": {
+    "protoc-gen-go": {
+      "sha256": "c97fb72ee84dc47eb547538bb8fa06c7b9f2db89f536803bd24496ea2c16ca46",
+      "version": "protoc-gen-go v1.36.10",
+      "Go_build_info": "assets/build/go-tools/bin/protoc-gen-go: go1.24.2\n\tpath\tgoogle.golang.org/protobuf/cmd/protoc-gen-go\n\tmod\tgoogle.golang.org/protobuf\tv1.36.10\th1:AYd7cD/uASjIL6Q9LiTjz8JLcrh/88q5UObnmY3aOOE=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=gotestjsonbuildtext=1,multipathtcp=0,randseednop=0,rsa1024min=0,tlsmlkem=0,x509rsacrt=0,x509usepolicies=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n"
+    },
+    "protoc-gen-go-grpc": {
+      "sha256": "36df0599062e61e07b7b099d01eac3a55f61cb854e219ac55c57ae2e476bff2f",
+      "version": "protoc-gen-go-grpc 1.5.1",
+      "Go_build_info": "assets/build/go-tools/bin/protoc-gen-go-grpc: go1.24.2\n\tpath\tgoogle.golang.org/grpc/cmd/protoc-gen-go-grpc\n\tmod\tgoogle.golang.org/grpc/cmd/protoc-gen-go-grpc\tv1.5.1\th1:F29+wU6Ee6qgu9TddPgooOdaqsxTMunOoj8KA5yuS5A=\n\tdep\tgoogle.golang.org/protobuf\tv1.34.1\th1:9ddQBjfCyZPOHPUiPxpYESBLc+T8P3E+Vo4IbKZgFWg=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=asynctimerchan=1,gotestjsonbuildtext=1,gotypesalias=0,httplaxcontentlength=1,httpmuxgo121=1,httpservecontentkeepheaders=1,multipathtcp=0,randseednop=0,rsa1024min=0,tls10server=1,tls3des=1,tlsmlkem=0,tlsrsakex=1,tlsunsafeekm=1,winreadlinkvolume=0,winsymlink=0,x509keypairleaf=0,x509negativeserial=1,x509rsacrt=0,x509usepolicies=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n"
+    }
+  },
+  "toolchain": "go1.24.2",
+  "module_sources_remain_in_project": "assets/build/_go-modules",
+  "runtime_dependencies_vendored": "vendor"
+}

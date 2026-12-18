@@ -1,0 +1,8 @@
+.git
+build
+results
+osv-upstream
+target
+guest/target
+linux-guest/target
+**/__pycache__

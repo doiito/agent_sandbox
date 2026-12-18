@@ -1,0 +1,10 @@
+{
+  "name": "typescript",
+  "version": "5.9.3",
+  "url": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz",
+  "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
+  "archive_sha256": "10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3",
+  "compiler_sha256": "e8f349eabd48486bdb2bf9dc1a00c89d58297270c54b745838879e2859194419",
+  "license": "Apache-2.0",
+  "purpose": "offline SDK declaration validation; not a server runtime dependency"
+}

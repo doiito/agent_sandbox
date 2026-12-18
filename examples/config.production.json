@@ -12,6 +12,7 @@
   "artifact_root": "/var/lib/osv-sandbox/artifacts",
   "run_root": "/var/lib/osv-sandbox/run",
   "backend": "firecracker-linux",
+  "vm_execution_control": false,
   "hypervisor_path": "/usr/local/bin/firecracker",
   "jailer": {
     "path": "/usr/local/bin/jailer",
@@ -50,8 +51,30 @@
     "public_key_path": "/etc/osv-sandbox/artifact-signing.public",
     "sbom_path": "sbom.cdx.json"
   },
-  "allowed_entrypoints": ["/bin/sh", "/bin/echo", "/bin/true", "/bin/false", "/bin/sleep", "/bin/id", "/bin/uname", "/bin/ls", "/bin/cat", "/bin/touch"],
-  "defaults": {"memory_mib": 256, "vcpus": 1, "timeout_ms": 30000},
+  "allowed_entrypoints": [
+    "/bin/sh",
+    "/bin/bash",
+    "/bin/echo",
+    "/bin/true",
+    "/bin/false",
+    "/bin/sleep",
+    "/bin/id",
+    "/bin/uname",
+    "/bin/ls",
+    "/bin/cat",
+    "/bin/touch"
+  ],
+  "defaults": {
+    "memory_mib": 256,
+    "vcpus": 1,
+    "timeout_ms": 30000
+  },
+  "vm_capacity": {
+    "max_instances": 16,
+    "reserved_memory_mib": 34816,
+    "reserved_vcpus": 64,
+    "reserved_pids": 1024
+  },
   "limits": {
     "max_concurrent": 16,
     "min_memory_mib": 128,
@@ -59,5 +82,6 @@
     "max_vcpus": 4,
     "max_timeout_ms": 300000,
     "max_output_bytes": 1048576
-  }
+  },
+  "session_max_lifetime_ms": 600000
 }

@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"flag"
-	"io"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/doiito/agent_sandbox/internal/sandbox"
 )
@@ -32,17 +32,12 @@ func main() {
 		logger.Error("launcher refuses a configuration without production=true")
 		os.Exit(1)
 	}
-	if err := sandbox.ValidateAuditLogTarget(config.AuditLogPath); err != nil {
-		logger.Error("validate audit log target", "error", err)
-		os.Exit(1)
-	}
-	auditFile, err := os.OpenFile(config.AuditLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	audit, err := sandbox.OpenAuditLog(config.AuditLogPath)
 	if err != nil {
 		logger.Error("open append-only audit log", "error", err)
 		os.Exit(1)
 	}
-	defer auditFile.Close()
-	logger = slog.New(slog.NewJSONHandler(io.MultiWriter(os.Stderr, auditFile), nil))
+	defer audit.Close()
 	if *allowedUID < 1 {
 		logger.Error("allowed-uid must be a non-root uid")
 		os.Exit(1)
@@ -57,7 +52,7 @@ func main() {
 	}
 	options := sandbox.LauncherOptions{
 		AllowedUID: *allowedUID, SocketUID: *socketUID, SocketGID: *socketGID,
-		SocketMode: 0o600, Logger: logger, AuditSync: auditFile.Sync,
+		SocketMode: 0o600, Logger: logger, Audit: audit,
 	}
 	listener, err := sandbox.ListenLauncher(config.LauncherSocket, options)
 	if err != nil {
@@ -65,8 +60,31 @@ func main() {
 		os.Exit(1)
 	}
 	defer os.Remove(config.LauncherSocket)
+	defer listener.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	shutdown := func() {
+		cleanup, done := context.WithTimeout(context.Background(), 15*time.Second)
+		defer done()
+		if err := manager.Shutdown(cleanup); err != nil {
+			logger.Error("cleanup launcher startup", "error", err)
+		}
+	}
+	if err := manager.StartWarmPool(ctx, audit); err != nil {
+		logger.Error("initialize warm pool", "error", err)
+		shutdown()
+		os.Exit(1)
+	}
+	if err := audit.Append(sandbox.AuditEvent{Event: "launcher.ready"}); err != nil {
+		logger.Error("persist launcher readiness", "error", err)
+		shutdown()
+		os.Exit(1)
+	}
+	if err := sandbox.NotifySystemdReady(); err != nil {
+		logger.Error("notify systemd readiness", "error", err)
+		shutdown()
+		os.Exit(1)
+	}
 	logger.Info("sandbox launcher ready", "socket", config.LauncherSocket, "allowed_uid", *allowedUID)
 	if err := sandbox.ServeLauncher(ctx, listener, manager, options); err != nil {
 		logger.Error("launcher stopped", "error", err)

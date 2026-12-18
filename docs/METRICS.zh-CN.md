@@ -15,6 +15,7 @@
 | API | TLS 1.3 mTLS、hashed bearer、租户 RBAC、严格 schema 与 timeout | 已实现并实机拒绝无证书/错误 token/越权入口 |
 | 回收 | process group、systemd cgroup、durable lease、启动对账 | API/launcher crash 注入后进程、workdir、cgroup 均为零残留 |
 | 可观测性 | JSON log、root fsync audit、Prometheus、doctor、benchmark | 已实现并实机通过 |
+| 可选OTLP源码接入 | API指标、日志、server span及有界队列/计损/退出 | [33项native/同名ARM及实际非root API/官方Collector通过](validation/2026-11-09-otlp-api.md)；新完整离线候选与指定机KVM待验收，不替代原性能门禁 |
 
 ## 2. 测试环境与口径
 

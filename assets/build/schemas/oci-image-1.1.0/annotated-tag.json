@@ -1,0 +1,24 @@
+{
+  "node_id": "TA_kwDOAz-ns9oAKGM1N2I4NDFlYWQzYTE1OGM5YTY1MzI3MzU5MjljNTVlODY0OGE0ZWM",
+  "sha": "c57b841ead3a158c9a6532735929c55e8648a4ec",
+  "url": "https://api.github.com/repos/opencontainers/image-spec/git/tags/c57b841ead3a158c9a6532735929c55e8648a4ec",
+  "tagger": {
+    "name": "Sajay Antony",
+    "email": "sajaya@microsoft.com",
+    "date": "2024-02-15T18:20:05Z"
+  },
+  "object": {
+    "sha": "e7f7c0ca69b21688c3cea7c87a04e4503e6099e2",
+    "type": "commit",
+    "url": "https://api.github.com/repos/opencontainers/image-spec/git/commits/e7f7c0ca69b21688c3cea7c87a04e4503e6099e2"
+  },
+  "tag": "v1.1.0",
+  "message": "tag v1.1.0\n-----BEGIN PGP SIGNATURE-----\n\niQGzBAABCgAdFiEENJ9DqGn8C0Rj+evLvulW/vRG6G4FAmXOVdUACgkQvulW/vRG\n6G4lcwv+PrVe5K99nSkXGMX0cBHpwoXJxd1Q6Nu4L8gEMdsC6ScxGYpV3IuYuYSq\nvCO4bj3fKPYFkPazhlzDuldVNcLbLBS/YOWcCxy/JYZn/Wh2sEJLxPvySlTDeZUP\nYh32BAknYOD6ys2dFfCehWdu/MitX8fxYQPlHaliQpHUnLt9QvDfoD5i0zWNqXpg\nEni/UDzGh6wgJWqglvtMw1LEHnKb6BoPrqsZcNLRd0Q7FKDPEn/vUyikDTb2WV70\n0MtAdL0Qy0IUu+1VmcH7TAETw1qzCZpr0eGNgXayKie8gbccmftlVjPWY5ZBHMr0\nRgxADZHcSw8XGvb3kq7pcS/QwLfcMltb11JLqiJ0b01GKvxvUdp5bQ8BO2cypXIv\nrt26v3fTNBSIb0mEPoMBhKXJ5R072rKIvlc5ABXvFBs+uS4JH3W9l4WzxW4NXhUh\nHC8ChgkvQOF/cUiuGFmfq/FgUjwAuaeU+QLMJyRsIxaid4qRrFd+G+gzhkRRCXw2\nDtIWR9cR\n=LEuu\n-----END PGP SIGNATURE-----\n",
+  "verification": {
+    "verified": true,
+    "reason": "valid",
+    "signature": "-----BEGIN PGP SIGNATURE-----\n\niQGzBAABCgAdFiEENJ9DqGn8C0Rj+evLvulW/vRG6G4FAmXOVdUACgkQvulW/vRG\n6G4lcwv+PrVe5K99nSkXGMX0cBHpwoXJxd1Q6Nu4L8gEMdsC6ScxGYpV3IuYuYSq\nvCO4bj3fKPYFkPazhlzDuldVNcLbLBS/YOWcCxy/JYZn/Wh2sEJLxPvySlTDeZUP\nYh32BAknYOD6ys2dFfCehWdu/MitX8fxYQPlHaliQpHUnLt9QvDfoD5i0zWNqXpg\nEni/UDzGh6wgJWqglvtMw1LEHnKb6BoPrqsZcNLRd0Q7FKDPEn/vUyikDTb2WV70\n0MtAdL0Qy0IUu+1VmcH7TAETw1qzCZpr0eGNgXayKie8gbccmftlVjPWY5ZBHMr0\nRgxADZHcSw8XGvb3kq7pcS/QwLfcMltb11JLqiJ0b01GKvxvUdp5bQ8BO2cypXIv\nrt26v3fTNBSIb0mEPoMBhKXJ5R072rKIvlc5ABXvFBs+uS4JH3W9l4WzxW4NXhUh\nHC8ChgkvQOF/cUiuGFmfq/FgUjwAuaeU+QLMJyRsIxaid4qRrFd+G+gzhkRRCXw2\nDtIWR9cR\n=LEuu\n-----END PGP SIGNATURE-----\n",
+    "payload": "object e7f7c0ca69b21688c3cea7c87a04e4503e6099e2\ntype commit\ntag v1.1.0\ntagger Sajay Antony <sajaya@microsoft.com> 1708021205 +0000\n\ntag v1.1.0\n",
+    "verified_at": "2024-11-12T16:08:57Z"
+  }
+}

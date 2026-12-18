@@ -11,25 +11,79 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"runtime"
+	"slices"
 	"sync"
-	"syscall"
+	"sync/atomic"
 	"time"
 )
 
 type Manager struct {
+	owner             *Manager
+	catalog           *templateCatalog
 	config            Config
 	artifacts         ResolvedArtifacts
 	backend           Backend
-	sem               chan struct{}
-	identities        chan jailIdentity
+	capacity          *resourceLedger
 	runRootLock       *os.File
 	reconciledOrphans int
+	manifest          *SignedArtifactManifest
+	inferenceTenants  map[string]bool
+	inferenceAuth     *Authenticator
+	cleanupFailed     atomic.Bool
+	vmMu              sync.Mutex
+	vmClosing         bool
+	instances         map[*vmInstance]struct{}
+	sessionMu         sync.RWMutex
+	ownedSessions     map[string]registeredSession
+	pool              *warmPool
+	preparedCold      *preparedColdRuntime
 }
 
 type jailIdentity struct{ uid, gid int }
 
 func NewManager(config Config) (*Manager, error) {
+	config = config.snapshot()
+	config.ApplyDefaults()
+	if err := config.Validate(); err != nil {
+		return nil, err
+	}
+	root, err := newManagerRuntime(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(config.Templates) == 0 {
+		return root, nil
+	}
+	members := []*Manager{root}
+	selectors := map[string]bool{root.config.Backend + ":" + root.manifest.digestSHA256: true}
+	for _, item := range config.Templates {
+		child, childErr := newManagerRuntime(config.forTemplate(item), root)
+		if childErr != nil {
+			if root.runRootLock != nil {
+				_ = root.runRootLock.Close()
+			}
+			return nil, fmt.Errorf("template %s: %w", item.ID, childErr)
+		}
+		key := child.config.Backend + ":" + child.manifest.digestSHA256
+		if selectors[key] {
+			if root.runRootLock != nil {
+				_ = root.runRootLock.Close()
+			}
+			return nil, errors.New("duplicate authenticated template selector")
+		}
+		selectors[key] = true
+		members = append(members, child)
+	}
+	catalog := newTemplateCatalog(root, members)
+	for _, member := range members {
+		member.catalog = catalog
+	}
+	return root, nil
+}
+
+func newManagerRuntime(config Config, owner *Manager) (*Manager, error) {
+	config = config.snapshot()
 	config.ApplyDefaults()
 	if err := config.Validate(); err != nil {
 		return nil, err
@@ -38,8 +92,37 @@ func NewManager(config Config) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := VerifyArtifactManifest(config, artifacts); err != nil {
+	manifest, err := verifyArtifactManifest(config, artifacts)
+	if err != nil {
 		return nil, fmt.Errorf("verify signed artifact manifest: %w", err)
+	}
+	if err := validateVMExecutionControlEngine(config, manifest, runtime.GOARCH); err != nil {
+		return nil, err
+	}
+	if manifest != nil && manifest.GuestInference != nil && manifest.GuestInference.Architecture != runtime.GOARCH {
+		return nil, errors.New("signed guest inference architecture differs from host")
+	}
+	var inferenceTenants map[string]bool
+	var inferenceAuth *Authenticator
+	if signedRemoteInferenceFeature(config.Backend, manifest) {
+		auth, err := LoadAuthenticator(config.AuthPolicyPath)
+		if err != nil {
+			return nil, errors.New("remote inference profile requires a valid root tenant policy")
+		}
+		inferenceAuth = auth
+		inferenceTenants = make(map[string]bool)
+		for _, tenant := range auth.tenants {
+			inferenceTenants[tenant.policy.ID] = tenant.inference != nil
+		}
+	}
+	if manifest != nil && config.Backend == "firecracker-linux" && slices.Contains(manifest.AgentFeatures, "workspace-watch-v1") && config.LinuxGuest.VsockPort == linuxWatchPort {
+		return nil, errors.New("execution vsock port collides with workspace watch port")
+	}
+	if manifest != nil && config.Backend == "firecracker-linux" && slices.Contains(manifest.AgentFeatures, "port-forward-v1") && config.LinuxGuest.VsockPort == linuxPortServicePort {
+		return nil, errors.New("execution vsock port collides with signed port relay")
+	}
+	if manifest != nil && config.Backend == "firecracker-linux" && slices.Contains(manifest.AgentFeatures, "vsock-proxy-v1") && config.LinuxGuest.VsockPort == guestProxyVsockPort {
+		return nil, errors.New("execution vsock port collides with signed guest proxy")
 	}
 	if err := os.MkdirAll(config.RunRoot, 0o700); err != nil {
 		return nil, fmt.Errorf("create run root: %w", err)
@@ -48,26 +131,30 @@ func NewManager(config Config) (*Manager, error) {
 		if err := ValidateProductionHostPaths(config, artifacts); err != nil {
 			return nil, err
 		}
+	} else if config.requiresOwnedRunRoot() {
+		if os.Geteuid() != 0 {
+			return nil, errors.New("jailed signed runtime requires a privileged owner")
+		}
+		if err := trustedManagedRunRootPath(config.RunRoot); err != nil {
+			return nil, fmt.Errorf("untrusted managed run root: %w", err)
+		}
 	}
 	var runRootLock *os.File
-	reconciledOrphans := 0
-	if config.Production {
-		runRootLock, err = acquireRunRootLock(config.RunRoot)
+	var reconciledOrphans int
+	if owner == nil {
+		runRootLock, reconciledOrphans, err = claimManagedRunRoot(config)
 		if err != nil {
 			return nil, err
 		}
-		cgroupParent := ""
-		if config.Jailer != nil {
-			cgroupParent = config.Jailer.ParentCgroup
-		}
-		reconciledOrphans, err = reconcileRunRoot(config.RunRoot, cgroupParent)
-		if err != nil {
-			_ = runRootLock.Close()
-			return nil, err
-		}
+	} else {
+		runRootLock, reconciledOrphans = owner.runRootLock, owner.reconciledOrphans
+	}
+	if config.Production && config.Backend == "firecracker-linux" {
 		artifacts.ScratchTemplatePath, err = buildScratchTemplate(config)
 		if err != nil {
-			_ = runRootLock.Close()
+			if owner == nil && runRootLock != nil {
+				_ = runRootLock.Close()
+			}
 			return nil, err
 		}
 	}
@@ -78,49 +165,151 @@ func NewManager(config Config) (*Manager, error) {
 		backend = FirecrackerLinuxBackend{
 			Path: config.HypervisorPath, Jailer: config.Jailer,
 			Guest: *config.LinuxGuest, OutputLimit: config.Limits.MaxOutputByte, ScratchTemplate: artifacts.ScratchTemplatePath,
+			ExecutionControl: config.VMExecutionControl,
+		}
+	} else if config.Backend == "firecracker-osv" {
+		rofsCache := ""
+		if manifest != nil {
+			rofsCache = manifest.OSvROFSCache
+		}
+		backend = FirecrackerOSvBackend{
+			Path: config.HypervisorPath, Jailer: config.Jailer, OutputLimit: config.Limits.MaxOutputByte,
+			ROFSCache: rofsCache,
 		}
 	} else {
 		backend = QEMUBackend{Path: config.HypervisorPath}
 	}
-	m := &Manager{config: config, artifacts: artifacts, backend: backend, sem: make(chan struct{}, config.Limits.MaxConcurrent), runRootLock: runRootLock, reconciledOrphans: reconciledOrphans}
-	if config.Jailer != nil && config.Jailer.IdentityPoolSize > 0 {
-		m.identities = make(chan jailIdentity, config.Jailer.IdentityPoolSize)
-		for offset := 0; offset < config.Jailer.IdentityPoolSize; offset++ {
-			m.identities <- jailIdentity{uid: config.Jailer.UID + offset, gid: config.Jailer.GID + offset}
+	m := &Manager{config: config, artifacts: artifacts, backend: backend, capacity: newResourceLedger(config), runRootLock: runRootLock, reconciledOrphans: reconciledOrphans, manifest: manifest, inferenceTenants: inferenceTenants}
+	m.inferenceAuth = inferenceAuth
+	m.owner = owner
+	if owner != nil {
+		m.capacity = owner.capacity
+	}
+	if m.hasLinuxProxyFeature() {
+		linux := m.backend.(FirecrackerLinuxBackend)
+		linux.GuestProxy = true
+		m.backend = linux
+	}
+	if m.config.Backend == "firecracker-osv" && m.hasGuestProxyFeature() {
+		osv := m.backend.(FirecrackerOSvBackend)
+		osv.GuestProxy = true
+		m.backend = osv
+	}
+	if m.hasOSvInputFeature() {
+		osv := m.backend.(FirecrackerOSvBackend)
+		osv.ReadonlyInputs = true
+		m.backend = osv
+	}
+	if m.hasLinuxWatchFeature() {
+		linux := m.backend.(FirecrackerLinuxBackend)
+		linux.FileWatch = true
+		m.backend = linux
+	}
+	if m.hasLinuxArtifactFeature() {
+		linux := m.backend.(FirecrackerLinuxBackend)
+		linux.WorkspaceArtifacts = true
+		m.backend = linux
+	}
+	if m.hasLinuxPortFeature() {
+		linux := m.backend.(FirecrackerLinuxBackend)
+		linux.PortForward = true
+		m.backend = linux
+	}
+	if err = m.enableLinuxCodeFeature(); err != nil {
+		if owner == nil && runRootLock != nil {
+			_ = runRootLock.Close()
+		}
+		return nil, err
+	}
+	if config.WarmPool != nil && config.WarmPool.Enabled {
+		m.pool, err = newWarmPool(m)
+		if err != nil {
+			if owner == nil && runRootLock != nil {
+				_ = runRootLock.Close()
+			}
+			return nil, err
+		}
+	}
+	if m.pool == nil && m.hasOSvInputFeature() {
+		m.preparedCold, err = newPreparedColdRuntime(m)
+		if err != nil {
+			if owner == nil && runRootLock != nil {
+				_ = runRootLock.Close()
+			}
+			return nil, err
 		}
 	}
 	return m, nil
 }
 
-func (m *Manager) Config() Config { return m.config }
+func (m *Manager) Config() Config { return m.config.snapshot() }
 
-func (m *Manager) Run(ctx context.Context, req RunRequest) (RunResult, error) {
+func (m *Manager) Run(ctx context.Context, req RunRequest) (result RunResult, runErr error) {
+	if m.catalog != nil && m.owner == nil {
+		selected, err := m.selectTemplate(req.Backend, req.ArtifactManifestSHA256)
+		if err != nil {
+			return RunResult{}, err
+		}
+		if selected != m {
+			return selected.Run(ctx, req)
+		}
+	}
+	defer func() {
+		if result.ID != "" && m.manifest != nil {
+			result.ArtifactManifestSHA256 = m.manifest.digestSHA256
+			if m.catalog != nil {
+				result.TemplateID = m.config.defaultTemplateID()
+			}
+		}
+	}()
+	if m.cleanupFailed.Load() || m.isStopping() {
+		return RunResult{}, fmt.Errorf("%w: prior job cleanup failed", ErrUnavailable)
+	}
+	if err := m.artifactAvailability(time.Now()); err != nil {
+		return RunResult{}, err
+	}
+	if err := m.validateTemplateSelector(req); err != nil {
+		return RunResult{}, err
+	}
 	req.Normalize(m.config)
 	if err := req.Validate(m.config); err != nil {
 		return RunResult{}, err
 	}
-	select {
-	case m.sem <- struct{}{}:
-		defer func() { <-m.sem }()
-	default:
-		return RunResult{}, ErrBusy
+	if req.Network == "proxy" && !m.hasGuestProxyFeature() {
+		return RunResult{}, errors.New("network=proxy requires a supported signed guest proxy template")
 	}
-	if m.identities != nil {
-		identity := <-m.identities
-		req.jailUID, req.jailGID = identity.uid, identity.gid
-		defer func() { m.identities <- identity }()
+	if m.config.Backend == "firecracker-osv" && len(req.Environment) != 0 && !m.hasOSvAgentFeature("environment") {
+		return RunResult{}, errors.New("environment requires a signed OSv agent feature")
 	}
+	if m.config.Backend == "firecracker-osv" && req.Stdin != nil && !m.hasOSvAgentFeature("stdin") {
+		return RunResult{}, errors.New("stdin requires a signed OSv agent feature")
+	}
+	if m.config.Backend == "firecracker-osv" && len(req.InputFiles) != 0 && !m.hasOSvInputFeature() {
+		return RunResult{}, errors.New("input files require signed OSv input-files-v1")
+	}
+	if m.pool != nil || m.preparedCold != nil {
+		return m.runPreparedJob(ctx, req)
+	}
+	physical, active, err := m.reserveCold(req.MemoryMiB, req.VCPUs, ctx)
+	if err != nil {
+		return RunResult{}, err
+	}
+	var instance *vmInstance
+	defer func() {
+		if instance != nil {
+			if cleanupErr := instance.Destroy(); cleanupErr != nil {
+				result = RunResult{}
+				runErr = errors.Join(runErr, cleanupErr)
+				return
+			}
+		} else {
+			physical.release()
+		}
+		active.release()
+	}()
 	id, err := randomID()
 	if err != nil {
 		return RunResult{}, err
-	}
-	workdir, err := os.MkdirTemp(m.config.RunRoot, "job-"+id+"-")
-	if err != nil {
-		return RunResult{}, err
-	}
-	defer os.RemoveAll(workdir)
-	if m.config.Jailer != nil {
-		defer cleanupCgroup(m.config.Jailer.ParentCgroup, filepath.Base(workdir))
 	}
 
 	// The control plane, not the caller, binds the guest result to this job.
@@ -131,70 +320,58 @@ func (m *Manager) Run(ctx context.Context, req RunRequest) (RunResult, error) {
 	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, time.Duration(req.TimeoutMS)*time.Millisecond)
 	defer cancel()
-	cmd, err := m.backend.Command(timeoutCtx, req, m.artifacts, workdir)
+	instance, err = m.startVM(timeoutCtx, m.backend, req, physical)
 	if err != nil {
 		return RunResult{}, err
 	}
-	if m.config.Jailer != nil {
-		if err := prepareJobCgroup(*m.config.Jailer, filepath.Base(workdir), workdir); err != nil {
-			return RunResult{}, fmt.Errorf("prepare job cgroup: %w", err)
-		}
+	// A very short job can finish before this state update. Its completion is
+	// still determined by the bound result and the one Wait watcher below.
+	_ = instance.activate()
+	workdir, out, started := instance.workdir, instance.output, instance.started
+
+	type exchangeResult struct {
+		line string
+		err  error
 	}
-	cmd.Dir = workdir
-	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
-	out := &limitedBuffer{limit: m.config.Limits.MaxOutputByte}
-	cmd.Stdout, cmd.Stderr = out, out
-	started := time.Now()
-	if err := cmd.Start(); err != nil {
-		return RunResult{}, fmt.Errorf("start %s: %w", m.backend.Name(), err)
-	}
-	if err := writeProcessLease(workdir, cmd.Process.Pid); err != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		_, _ = cmd.Process.Wait()
-		return RunResult{}, fmt.Errorf("persist VMM lease: %w", err)
-	}
-	if m.config.Jailer != nil {
-		cgroupPath := filepath.Join("/sys/fs/cgroup", m.config.Jailer.ParentCgroup, filepath.Base(workdir))
-		go moveKVMPITThread(timeoutCtx.Done(), cmd.Process.Pid, cgroupPath)
-	}
-	var exchangeDone chan error
+	var exchangeDone chan exchangeResult
 	var cancelExchange context.CancelFunc
 	if hasControlChannel && transport.UsesControlChannel() {
 		var exchangeCtx context.Context
 		exchangeCtx, cancelExchange = context.WithCancel(timeoutCtx)
 		defer cancelExchange()
-		exchangeDone = make(chan error, 1)
+		exchangeDone = make(chan exchangeResult, 1)
 		go func() {
 			line, exchangeErr := transport.Exchange(exchangeCtx, req, workdir)
-			if line != "" {
-				_, _ = out.Write([]byte(line + "\n"))
-			}
-			if exchangeErr != nil {
-				_, _ = out.Write([]byte("CONTROL_CHANNEL_ERROR " + exchangeErr.Error() + "\n"))
-			}
-			exchangeDone <- exchangeErr
+			exchangeDone <- exchangeResult{line: line, err: exchangeErr}
 		}()
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	var waitErr error
 	timedOut := false
 	select {
-	case waitErr = <-done:
+	case <-instance.exited:
 	case <-timeoutCtx.Done():
 		timedOut = errors.Is(timeoutCtx.Err(), context.DeadlineExceeded)
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		waitErr = <-done
+		if err := instance.Destroy(); err != nil {
+			return RunResult{}, err
+		}
 	}
+	waitErr := instance.waitError()
+
+	var exchange exchangeResult
 	if exchangeDone != nil {
 		// A VMM that exits before opening vsock must not leave the request
-		// waiting until its full deadline just for the connector retry loop.
-		cancelExchange()
+		// waiting for the full TTL. Allow a bounded drain after normal exit,
+		// since result delivery and VMM shutdown can race on the host.
+		drain := time.NewTimer(100 * time.Millisecond)
 		select {
-		case <-exchangeDone:
+		case exchange = <-exchangeDone:
+		case <-drain.C:
+			cancelExchange()
+			exchange = <-exchangeDone
 		case <-timeoutCtx.Done():
+			cancelExchange()
+			exchange = <-exchangeDone
 		}
+		drain.Stop()
 	}
 	duration := time.Since(started)
 	exitCode := 0
@@ -211,18 +388,39 @@ func (m *Manager) Run(ctx context.Context, req RunRequest) (RunResult, error) {
 	if timedOut {
 		state, exitCode = "timed_out", -1
 	}
+	cancelled := errors.Is(ctx.Err(), context.Canceled)
+	if cancelled {
+		state, exitCode = "cancelled", -1
+	}
 	prefix, protocol := guestResultPrefix, "osv-agent/v1"
 	if provider, ok := m.backend.(resultProtocolBackend); ok {
 		prefix, protocol = provider.ResultProtocol()
 	}
-	guestResult, protocolOK, guestOK := extractGuestResultFor(out.String(), id, prefix, protocol)
-	if !timedOut && protocolOK && guestOK {
+	output := out.String()
+	truncated := out.truncated
+	resultSource := output
+	if exchangeDone != nil {
+		// Serial output is diagnostic only. It cannot forge completion or
+		// consume the control channel's independent result storage budget.
+		resultSource = ""
+		combined := &limitedBuffer{limit: m.config.Limits.MaxOutputByte}
+		if exchange.err == nil {
+			resultSource = exchange.line
+			_, _ = combined.Write([]byte(exchange.line + "\n"))
+		} else {
+			_, _ = combined.Write([]byte("CONTROL_CHANNEL_ERROR " + exchange.err.Error() + "\n"))
+		}
+		_, _ = combined.Write([]byte(output))
+		output, truncated = combined.String(), truncated || combined.truncated
+	}
+	guestResult, protocolOK, guestOK := extractGuestResultFor(resultSource, id, prefix, protocol)
+	if !timedOut && !cancelled && protocolOK && guestOK {
 		// Firecracker --no-api reports the guest-triggered shutdown used by
 		// one-shot OSv jobs as exit status 1. A valid job-bound guest envelope
 		// is therefore the completion authority, not the VMM's raw exit code.
 		state = "succeeded"
 		exitCode = 0
-	} else if !timedOut && protocolOK && !guestOK {
+	} else if !timedOut && !cancelled && protocolOK && !guestOK {
 		var envelope struct {
 			TimedOut bool `json:"timed_out"`
 		}
@@ -231,7 +429,7 @@ func (m *Manager) Run(ctx context.Context, req RunRequest) (RunResult, error) {
 			state, exitCode, timedOut = "timed_out", -1, true
 		} else {
 			state = "guest_error"
-			exitCode = 1
+			exitCode = guestFailureExitCode(guestResult)
 		}
 	} else if state == "succeeded" && !protocolOK {
 		state = "protocol_error"
@@ -239,10 +437,51 @@ func (m *Manager) Run(ctx context.Context, req RunRequest) (RunResult, error) {
 	}
 	return RunResult{
 		ID: id, State: state, Backend: m.backend.Name(), ExitCode: exitCode,
-		TimedOut: timedOut, Duration: duration, DurationMS: duration.Milliseconds(),
-		Output: out.String(), OutputTruncated: out.truncated,
+		StartupMode: "cold",
+		TimedOut:    timedOut, Duration: duration, DurationMS: duration.Milliseconds(),
+		Output: output, OutputTruncated: truncated,
 		ProtocolOK: protocolOK, GuestResult: guestResult,
 	}, nil
+}
+
+// A bound guest exit code is authoritative; loader failures may have no
+// task exit or report zero, which must still produce a nonzero failure code.
+func guestFailureExitCode(raw json.RawMessage) int {
+	var value struct {
+		ExitCode *int `json:"exit_code"`
+	}
+	if json.Unmarshal(raw, &value) == nil && value.ExitCode != nil && *value.ExitCode != 0 {
+		return *value.ExitCode
+	}
+	return 1
+}
+
+func (m *Manager) validateTemplateSelector(req RunRequest) error {
+	if req.Backend == "" && req.ArtifactManifestSHA256 == "" {
+		return nil
+	}
+	if req.Backend == "" || !validSHA256Hex(req.ArtifactManifestSHA256) {
+		return ErrInvalidSelector
+	}
+	if m.manifest == nil || m.manifest.digestSHA256 == "" {
+		return ErrUnavailable
+	}
+	if req.Backend != m.config.Backend || req.ArtifactManifestSHA256 != m.manifest.digestSHA256 {
+		return ErrTemplateMismatch
+	}
+	return nil
+}
+
+func validSHA256Hex(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for _, char := range value {
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
 
 const guestResultPrefix = "OSV_AGENT_RESULT "
@@ -276,8 +515,36 @@ func (m *Manager) Doctor() DoctorReport {
 	checks := []DoctorCheck{
 		{Name: "artifacts", OK: true, Detail: "kernel and image paths are confined and SHA-256 verified"},
 	}
+	instances := m.VMInstances()
+	checks = append(checks, DoctorCheck{Name: "vm-lifecycle", OK: !instances.Stopping && !m.cleanupFailed.Load(),
+		Detail: fmt.Sprintf("stopping=%t states=%v", instances.Stopping, instances.States)})
+	var capacitySnapshot *VMCapacitySnapshot
+	if m.capacity != nil {
+		capacity := m.Capacity()
+		capacitySnapshot = &capacity
+		checks = append(checks, DoctorCheck{Name: "vm-capacity", OK: !capacity.Blocked, Detail: capacity.String()})
+	}
+	if m.manifest != nil || m.config.Production {
+		check := DoctorCheck{Name: "signed-artifact-validity", OK: true, Detail: "authenticated startup manifest is within its admission window"}
+		if err := m.artifactAvailability(time.Now()); err != nil {
+			check.OK, check.Detail = false, err.Error()
+		}
+		checks = append(checks, check)
+	}
+	if m.config.requiresOwnedRunRoot() {
+		owned := m.runRootLock != nil
+		if owned {
+			_, err := m.runRootLock.Stat()
+			owned = err == nil
+		}
+		checks = append(checks, DoctorCheck{Name: "orphan-reconciliation", OK: owned, Detail: fmt.Sprintf("exclusive run_root lock held=%t; reconciled=%d", owned, m.reconciledOrphans)})
+		cleanup := DoctorCheck{Name: "job-cleanup", OK: !m.cleanupFailed.Load(), Detail: "job workdir and cgroup cleanup is healthy"}
+		if !cleanup.OK {
+			cleanup.Detail = "prior job cleanup failed; stop and reconcile before restart"
+		}
+		checks = append(checks, cleanup)
+	}
 	if m.config.Production {
-		checks = append(checks, DoctorCheck{Name: "orphan-reconciliation", OK: true, Detail: fmt.Sprintf("exclusive run_root lock held; reconciled=%d", m.reconciledOrphans)})
 		checks = append(checks, productionDoctorChecks(m.config)...)
 	}
 	if _, err := exec.LookPath(m.config.HypervisorPath); err != nil {
@@ -291,7 +558,7 @@ func (m *Manager) Doctor() DoctorReport {
 		_ = f.Close()
 		checks = append(checks, DoctorCheck{Name: "kvm", OK: true, Detail: "/dev/kvm is readable and writable"})
 	}
-	if m.config.Backend == "firecracker" || m.config.Backend == "firecracker-linux" {
+	if m.config.Backend == "firecracker" || m.config.Backend == "firecracker-linux" || m.config.Backend == "firecracker-osv" {
 		if m.config.Jailer == nil {
 			checks = append(checks, DoctorCheck{Name: "jailer", OK: true, Warning: true, Detail: "disabled; direct Firecracker is intended only as a performance baseline"})
 		} else if _, err := exec.LookPath(m.config.Jailer.Path); err != nil {
@@ -309,17 +576,52 @@ func (m *Manager) Doctor() DoctorReport {
 	if m.config.Backend == "firecracker-linux" {
 		if _, err := exec.LookPath(m.config.LinuxGuest.MkfsPath); err != nil {
 			checks = append(checks, DoctorCheck{Name: "mkfs", Detail: err.Error()})
+		} else if m.config.LinuxGuest.MkfsLoaderPath != "" {
+			if _, err := exec.LookPath(m.config.LinuxGuest.MkfsLoaderPath); err != nil {
+				checks = append(checks, DoctorCheck{Name: "mkfs", Detail: err.Error()})
+			} else if info, err := os.Stat(m.config.LinuxGuest.MkfsLibraryPath); err != nil || !info.IsDir() {
+				checks = append(checks, DoctorCheck{Name: "mkfs", Detail: "bundled mkfs library directory missing"})
+			} else {
+				checks = append(checks, DoctorCheck{Name: "mkfs", OK: true, Detail: "bundled loader and libraries"})
+			}
 		} else {
 			checks = append(checks, DoctorCheck{Name: "mkfs", OK: true, Detail: m.config.LinuxGuest.MkfsPath})
 		}
 	}
 	ready := true
+	var warm *WarmPoolSnapshot
+	if m.catalog != nil && m.owner == nil {
+		for _, member := range m.catalog.members {
+			err := member.artifactAvailability(time.Now())
+			checks = append(checks, DoctorCheck{Name: "template:" + member.config.defaultTemplateID(), OK: err == nil, Detail: "authenticated template admission window"})
+		}
+	}
+	if m.pool != nil || m.catalog != nil {
+		value, _ := m.WarmPoolStatus()
+		warm = &value
+		if value.Enabled {
+			checks = append(checks, DoctorCheck{Name: "warm-pool", OK: value.Healthy, Detail: fmt.Sprintf("running=%t degraded=%t foreground=%d", value.Running, value.Degraded, value.Foreground)})
+		}
+	}
 	for _, check := range checks {
 		if !check.OK && !check.Warning {
 			ready = false
 		}
 	}
-	return DoctorReport{Ready: ready, Checks: checks}
+	return DoctorReport{Ready: ready, Checks: checks, VMCapacity: capacitySnapshot, VMInstances: &instances, WarmPool: warm}
+}
+
+func (m *Manager) artifactAvailability(now time.Time) error {
+	if m.manifest == nil {
+		if m.config.Production {
+			return fmt.Errorf("%w: authenticated artifact manifest missing", ErrUnavailable)
+		}
+		return nil
+	}
+	if err := m.manifest.activeAt(now); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return nil
 }
 
 func randomID() (string, error) {

@@ -18,6 +18,11 @@ type processLease struct {
 	PID            int       `json:"pid"`
 	StartTimeTicks uint64    `json:"start_time_ticks"`
 	CreatedAt      time.Time `json:"created_at"`
+	VMID           string    `json:"vm_id,omitempty"`
+	PoolKey        string    `json:"pool_key,omitempty"`
+	Phase          string    `json:"phase,omitempty"`
+	RequestID      string    `json:"request_id,omitempty"`
+	Tenant         string    `json:"tenant,omitempty"`
 }
 
 func acquireRunRootLock(runRoot string) (*os.File, error) {
@@ -33,52 +38,163 @@ func acquireRunRootLock(runRoot string) (*os.File, error) {
 	return file, nil
 }
 
+func (c Config) requiresOwnedRunRoot() bool {
+	return c.Production || (c.WarmPool != nil && c.WarmPool.Enabled) ||
+		(c.Backend == "firecracker-osv" && c.Jailer != nil && c.ArtifactManifest != nil)
+}
+
+// A diagnostic signed/jailered runtime needs the same exclusive ownership
+// and orphan accounting as production before any fresh identity is allocated.
+func claimManagedRunRoot(c Config) (*os.File, int, error) {
+	if !c.requiresOwnedRunRoot() {
+		return nil, 0, nil
+	}
+	file, err := acquireRunRootLock(c.RunRoot)
+	if err != nil {
+		return nil, 0, err
+	}
+	parent := ""
+	if c.Jailer != nil {
+		parent = c.Jailer.ParentCgroup
+	}
+	count, err := reconcileRunRoot(c.RunRoot, parent, c.EgressSocket)
+	if err != nil {
+		_ = file.Close()
+		return nil, count, err
+	}
+	return file, count, nil
+}
+
 func writeProcessLease(workdir string, pid int) error {
+	return writeProcessLeaseOwned(workdir, pid, processLease{})
+}
+
+func writeProcessLeaseOwned(workdir string, pid int, lease processLease) error {
 	startTime, err := processStartTime(pid)
 	if err != nil {
 		return err
 	}
-	lease := processLease{
-		Protocol: "osv-sandbox-lease/v1", InstanceID: filepath.Base(workdir),
-		PID: pid, StartTimeTicks: startTime, CreatedAt: time.Now().UTC(),
-	}
+	lease.Protocol, lease.InstanceID = "osv-sandbox-lease/v1", filepath.Base(workdir)
+	lease.PID, lease.StartTimeTicks, lease.CreatedAt = pid, startTime, time.Now().UTC()
+	return persistProcessLease(workdir, lease)
+}
+
+// The caller supplies an already verified process generation. A claim commit
+// keeps that generation instead of adopting a newly reused PID.
+func persistProcessLease(workdir string, lease processLease) error {
 	data, err := json.Marshal(lease)
 	if err != nil {
 		return err
 	}
 	temporary := filepath.Join(workdir, ".lease.tmp")
-	if err := os.WriteFile(temporary, append(data, '\n'), 0o600); err != nil {
+	file, err := os.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
 		return err
 	}
-	return os.Rename(temporary, filepath.Join(workdir, "lease.json"))
+	defer os.Remove(temporary)
+	if _, err := file.Write(append(data, '\n')); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(temporary, filepath.Join(workdir, "lease.json")); err != nil {
+		return err
+	}
+	directory, err := os.Open(workdir)
+	if err != nil {
+		return err
+	}
+	syncErr := directory.Sync()
+	closeErr := directory.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }
 
-func reconcileRunRoot(runRoot, cgroupParent string) (int, error) {
+func reconcileRunRoot(runRoot, cgroupParent string, egressSocket ...string) (int, error) {
+	cgroupRoot := ""
+	if cgroupParent != "" {
+		if !safeCgroupName(cgroupParent) {
+			return 0, errors.New("unsafe cgroup parent")
+		}
+		cgroupRoot = filepath.Join("/sys/fs/cgroup", cgroupParent)
+	}
+	socket := ""
+	if len(egressSocket) > 0 {
+		socket = egressSocket[0]
+	}
+	return reconcileRunRootAt(runRoot, cgroupRoot, func(path string) error {
+		return terminateCgroupPath(path, 3*time.Second)
+	}, func(workdir string) error {
+		return closeVMInference(workdir, socket)
+	})
+}
+
+func reconcileRunRootAt(runRoot, cgroupRoot string, terminate func(string) error, finalize ...func(string) error) (int, error) {
 	entries, err := os.ReadDir(runRoot)
 	if err != nil {
 		return 0, err
 	}
 	reconciled := 0
 	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "job-") || validateJailerID(entry.Name()) != nil {
+		if !entry.IsDir() || !validJobInstanceID(entry.Name()) {
 			continue
 		}
 		workdir := filepath.Join(runRoot, entry.Name())
-		if info, err := os.Lstat(workdir); err != nil || info.Mode()&os.ModeSymlink != 0 {
-			continue
+		if info, err := os.Lstat(workdir); err != nil {
+			return reconciled, err
+		} else if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return reconciled, fmt.Errorf("unsafe orphan workdir %s", entry.Name())
 		}
 		lease, _ := readProcessLease(filepath.Join(workdir, "lease.json"))
-		if lease.PID > 1 && lease.InstanceID == entry.Name() && processMatchesLease(lease) {
-			_ = syscall.Kill(-lease.PID, syscall.SIGKILL)
-			_ = syscall.Kill(lease.PID, syscall.SIGKILL)
+		leafExists := false
+		if cgroupRoot != "" {
+			leaf := filepath.Join(cgroupRoot, entry.Name())
+			if _, err := os.Lstat(leaf); err == nil {
+				leafExists = true
+				if err := terminate(leaf); err != nil {
+					return reconciled, fmt.Errorf("terminate orphan cgroup %s: %w", entry.Name(), err)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return reconciled, err
+			}
+		}
+		if !leafExists && lease.PID > 1 && lease.InstanceID == entry.Name() && processMatchesLease(lease) {
+			return reconciled, fmt.Errorf("live orphan lease %s has no dedicated cgroup", entry.Name())
+		}
+		if len(finalize) > 0 {
+			if err := finalize[0](workdir); err != nil {
+				return reconciled, fmt.Errorf("finalize orphan inference bill %s: %w", entry.Name(), err)
+			}
 		}
 		if err := os.RemoveAll(workdir); err != nil {
 			return reconciled, fmt.Errorf("remove orphan %s: %w", entry.Name(), err)
 		}
-		if cgroupParent != "" {
-			if err := cleanupCgroupWithDeadline(cgroupParent, entry.Name(), 2*time.Second); err != nil {
-				return reconciled, fmt.Errorf("remove orphan cgroup %s: %w", entry.Name(), err)
-			}
+		reconciled++
+	}
+	if cgroupRoot == "" {
+		return reconciled, nil
+	}
+	entries, err = os.ReadDir(cgroupRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return reconciled, nil
+	}
+	if err != nil {
+		return reconciled, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !validJobInstanceID(entry.Name()) {
+			continue
+		}
+		if err := terminate(filepath.Join(cgroupRoot, entry.Name())); err != nil {
+			return reconciled, fmt.Errorf("terminate cgroup-only orphan %s: %w", entry.Name(), err)
 		}
 		reconciled++
 	}
@@ -86,13 +202,41 @@ func reconcileRunRoot(runRoot, cgroupParent string) (int, error) {
 }
 
 func cleanupCgroupWithDeadline(parent, instanceID string, timeout time.Duration) error {
-	if !safeCgroupName(parent) || validateJailerID(instanceID) != nil {
+	if !safeCgroupName(parent) || !validJobInstanceID(instanceID) {
 		return errors.New("unsafe cgroup path")
 	}
-	path := filepath.Join("/sys/fs/cgroup", parent, instanceID)
+	return terminateCgroupPath(filepath.Join("/sys/fs/cgroup", parent, instanceID), timeout)
+}
+
+func terminateCgroupPath(path string, timeout time.Duration) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("unsafe cgroup leaf %s", path)
+	}
+	if err := os.Remove(path); err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	kill, err := os.OpenFile(filepath.Join(path, "cgroup.kill"), os.O_WRONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return fmt.Errorf("open cgroup.kill: %w", err)
+	}
+	_, writeErr := kill.Write([]byte("1"))
+	closeErr := kill.Close()
+	if writeErr != nil {
+		return fmt.Errorf("write cgroup.kill: %w", writeErr)
+	}
+	if closeErr != nil {
+		return closeErr
+	}
 	deadline := time.Now().Add(timeout)
 	for {
-		err := os.Remove(path)
+		err = os.Remove(path)
 		if err == nil || errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -101,6 +245,27 @@ func cleanupCgroupWithDeadline(parent, instanceID string, timeout time.Duration)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func validJobInstanceID(value string) bool {
+	if !strings.HasPrefix(value, "job-") {
+		return false
+	}
+	parts := strings.Split(value[4:], "-")
+	if len(parts) != 2 || len(parts[0]) != 24 || len(parts[1]) < 1 || len(parts[1]) > 16 {
+		return false
+	}
+	for _, ch := range parts[0] {
+		if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
+			return false
+		}
+	}
+	for _, ch := range parts[1] {
+		if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 func readProcessLease(path string) (processLease, error) {
@@ -117,27 +282,29 @@ func readProcessLease(path string) (processLease, error) {
 
 func processMatchesLease(lease processLease) bool {
 	startTime, err := processStartTime(lease.PID)
-	if err != nil || startTime != lease.StartTimeTicks {
-		return false
-	}
-	cmdline, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(lease.PID), "cmdline"))
-	return err == nil && strings.Contains(string(cmdline), lease.InstanceID)
+	return err == nil && startTime == lease.StartTimeTicks
 }
 
 func processStartTime(pid int) (uint64, error) {
+	ticks, _, err := readProcessStat(pid)
+	return ticks, err
+}
+
+func readProcessStat(pid int) (uint64, byte, error) {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	closing := strings.LastIndexByte(string(data), ')')
 	if closing < 0 {
-		return 0, errors.New("malformed process stat")
+		return 0, 0, errors.New("malformed process stat")
 	}
 	fields := strings.Fields(string(data[closing+1:]))
-	if len(fields) <= 19 {
-		return 0, errors.New("short process stat")
+	if len(fields) <= 19 || len(fields[0]) != 1 {
+		return 0, 0, errors.New("short process stat")
 	}
-	return strconv.ParseUint(fields[19], 10, 64)
+	ticks, err := strconv.ParseUint(fields[19], 10, 64)
+	return ticks, fields[0][0], err
 }
 
 func moveKVMPITThread(ctxDone <-chan struct{}, firecrackerPID int, cgroupPath string) {
@@ -237,11 +404,4 @@ func ioMaxValue(device string, readBPS, writeBPS int64) string {
 		parts = append(parts, fmt.Sprintf("wbps=%d", writeBPS))
 	}
 	return strings.Join(parts, " ")
-}
-
-func cleanupCgroup(parent, instanceID string) {
-	if !safeCgroupName(parent) || validateJailerID(instanceID) != nil {
-		return
-	}
-	_ = os.Remove(filepath.Join("/sys/fs/cgroup", parent, instanceID))
 }

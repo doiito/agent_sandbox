@@ -14,6 +14,7 @@ use std::time::Duration;
 const PROTOCOL: &str = "osv-agent/v1";
 const RESULT_PREFIX: &str = "OSV_AGENT_RESULT ";
 fn main() -> ExitCode {
+    osv_runtime_allocator::initialize();
     let mut args = env::args().skip(1);
     let mut job_id = String::from("unknown");
     let mut poweroff = false;
@@ -139,6 +140,22 @@ fn terminate_guest() -> ! {
             options(readonly, nostack, preserves_flags)
         );
         core::arch::asm!("int3", options(noreturn));
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+fn terminate_guest() -> ! {
+    // OSv applications execute at EL1. QEMU virt and Firecracker provide the
+    // PSCI HVC conduit; SYSTEM_OFF matches the pinned OSv psci.hh contract.
+    // This privileged path is not used by the Linux guest's PID 1 program.
+    unsafe {
+        core::arch::asm!(
+            "hvc #0",
+            "2: wfi",
+            "b 2b",
+            in("x0") 0x8400_0008_u64,
+            options(noreturn, nostack)
+        );
     }
 }
 

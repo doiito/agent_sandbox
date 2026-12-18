@@ -39,6 +39,13 @@ func productionDoctorChecks(config Config) []DoctorCheck {
 	} else {
 		checks = append(checks, DoctorCheck{Name: "mtls", OK: true, Detail: "TLS 1.3 with required client certificates"})
 	}
+	if config.Preview != nil {
+		if _, err := LoadPreviewTLS(config.Preview); err != nil {
+			checks = append(checks, DoctorCheck{Name: "preview-tls", Detail: err.Error()})
+		} else {
+			checks = append(checks, DoctorCheck{Name: "preview-tls", OK: true, Detail: "separate TLS 1.3 browser origin with valid wildcard certificate"})
+		}
+	}
 	vulnerabilities, _ := filepath.Glob("/sys/devices/system/cpu/vulnerabilities/*")
 	unsafe := make([]string, 0)
 	for _, path := range vulnerabilities {

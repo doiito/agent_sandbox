@@ -1,0 +1,27 @@
+{
+  "protocol": "osv-musl-allocator-sources/v1",
+  "rust_allocator": {
+    "name": "mimalloc",
+    "version": "0.1.52",
+    "sha256": "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
+  },
+  "c_binding": {
+    "name": "libmimalloc-sys",
+    "version": "0.1.49",
+    "sha256": "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9",
+    "c_version": 30302
+  },
+  "musl_headers": {
+    "version": "1.2.5",
+    "url": "https://musl.libc.org/releases/musl-1.2.5.tar.gz",
+    "sha256": "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
+  },
+  "policy": {
+    "secure": 4,
+    "no_thp": true,
+    "c_malloc_override": false,
+    "c_opt_level": 3,
+    "source_date_epoch": 0,
+    "arm64_isa": "armv8-a"
+  }
+}

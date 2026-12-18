@@ -1,11 +1,13 @@
 [Unit]
 Description=Privileged Firecracker Sandbox Launcher
 Documentation=file:/usr/share/doc/osv-sandbox/PRODUCTION.zh-CN.md
-After=local-fs.target
+After=local-fs.target osv-sandbox-egress.service
 Before=osv-sandboxd.service
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=150
 User=root
 Group=root
 EnvironmentFile=/etc/osv-sandbox/launcher.env

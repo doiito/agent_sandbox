@@ -1,0 +1,34 @@
+{
+  "protocol": "osv-session-execution-pause/v1",
+  "backend": "firecracker-linux",
+  "mechanism": "owned-cgroup-v2-freezer",
+  "implementation_stage": "component-qualification",
+  "public_capability_enabled": false,
+  "confirmed_states": ["running", "paused"],
+  "transition_timeout_ms": 2000,
+  "physical_reservation_retained": true,
+  "active_tenant_reservation_retained": true,
+  "soft_ttl_continues": true,
+  "hard_lifetime_continues": true,
+  "existing_host_operation_deadlines_continue": true,
+  "same_vm_identity_on_resume": true,
+  "used_vm_returns_to_pristine_pool": false,
+  "control_requires": [
+    "same_live_process_generation_and_lease",
+    "same_pinned_cgroup_v2_directory",
+    "direct_domain_membership",
+    "no_descendant_cgroups",
+    "kernel_confirmed_requested_freeze_and_frozen_state",
+    "populated_target"
+  ],
+  "unknown_write_outcome": "owner-reclamation-with-reservation-retained-until-death-confirmed",
+  "durable_snapshot_delivered": false,
+  "e2b_pause_compatibility_claimed": false,
+  "activation_requires": [
+    "bounded_component_and_race_tests",
+    "actual_kernel_freeze_thaw_and_kill",
+    "actual_kvm_new_vsock_after_thaw",
+    "same_candidate_native_api_rpc_dual_sdk_and_mcp",
+    "ttl_cancel_owner_loss_and_background_resource_regression"
+  ]
+}

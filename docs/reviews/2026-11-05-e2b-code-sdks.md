@@ -1,0 +1,15 @@
+# E2B代码解释器双SDK实施复核
+
+2026-11-05，设计和实施前竞态自评审保存在ADR-0072，本记录核对实施及本地证据。
+
+五项API沿原生owner/template/session绑定实现，language/context互斥，原生异步句柄未被改成观察断线自动取消。E2B Context按ID重新查询实际generation，提交stale不重放；create/restart/remove均观察真实状态，准备40秒限制。创建ACK丢失查询已知ID，不重新创建；删除只接受code_not_found，owner not_found明确报错。宿主HTTP错误码在真实Unix/launcher/HTTP夹具中验证两种404，其他错误映射不变。
+
+源码/环境/回调形状先验证，再创建执行守护；Node未开始提交的ready等待被abort时不发送取消占位。提交前生成执行句柄，未知交付沿guest取消占位保护；源码不重放。已知400/403/404/409/429/501拒绝不取消其他工作。源码副本、环境快照和日志不进入审计。
+
+Python采用独立定时线程，主线程回调阻塞仍可取消guest；线程与正常结束共享清理锁，防止重复close。Node回调逐个await，可取消异步等待；取消后不交付后续回调。两者的同步本地回调均不能安全强制打断，边界已写入SDK说明，guest执行期限独立生效。
+
+8秒取消确认用独立、单次最多2秒控制请求，已接受ACK及临时404均不作为停止证据。实际journal终态或显式淘汰的terminal元数据才能确认。无法验证时只请求owner close，抛保留原错误/句柄的CodeCleanupError，不把现有HTTP DELETE可能丢失launcher清理ACK的语义改写为成功证明。回调原异常在确认后保留，用户代码error仍返回数据，系统failed/timed_out/eviction不会返回空成功。
+
+分页耗尽与status分开，增量UTF-8保留跨帧字符；富结果空文本、false、结构化JSON及标准展示方法可用。接收时间与guest时间分开，execution_count未公开而不猜计数。固定四份上游契约摘要继续核验。
+
+Python新增16项、全75项通过，Node新增18项、全58个命名用例及TypeScript正反例通过；宿主21项TestCode的race和vet通过。新SDK测试为状态API夹具，guest源码未改，承接既有32组QEMU而不重复声称实际SDK→VM。还需MCP、新签名代码模板、最终完整候选CI、指定x64同包真实vsock/KVM cold/warm及ARM新包验收。E2B保持23/34，完整40项未关闭。

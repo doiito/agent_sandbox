@@ -152,8 +152,11 @@ func TestFirecrackerLinuxStagesRootfsScratchAndVsock(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(root, "config.json")); err != nil || info.Mode().Perm() != 0o444 {
 		t.Fatalf("config mode is not independent of service umask: info=%v err=%v", info, err)
 	}
-	if info, err := os.Stat(filepath.Join(workdir, "input-root", "prompt.txt")); err != nil || info.Mode().Perm() != 0o444 {
-		t.Fatalf("input mode is not independent of service umask: info=%v err=%v", info, err)
+	if _, err := os.Stat(filepath.Join(workdir, "input-root")); !os.IsNotExist(err) {
+		t.Fatalf("raw input staging was not removed: %v", err)
+	}
+	if info, err := os.Stat(filepath.Join(root, "input.ext4")); err != nil || info.Mode().Perm() != 0o400 {
+		t.Fatalf("input image is not read-only: info=%v err=%v", info, err)
 	}
 	config, err := os.ReadFile(filepath.Join(root, "config.json"))
 	if err != nil {

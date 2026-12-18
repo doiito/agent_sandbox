@@ -1,0 +1,21 @@
+{
+  "upstream_commit": "ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b",
+  "files": {
+    "code-interpreter-python.py": {
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/code-interpreter-python/e2b_code_interpreter/code_interpreter_sync.py",
+      "sha256": "298d832fe93e488300ac3174f2de590cc16d3563bdcc4ec31439d28265b66426"
+    },
+    "code-interpreter-node.ts": {
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/code-interpreter-js/src/sandbox.ts",
+      "sha256": "7b361253b865cf4b601da87757dc4af5edbdba29514f36bc06ef0a59dcbd5ec8"
+    },
+    "code-models-python.py": {
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/code-interpreter-python/e2b_code_interpreter/models.py",
+      "sha256": "23fe6bb51e9c764af13d030fc93e96856c440ae162653409d3509156aa36aaa0"
+    },
+    "code-messaging-node.ts": {
+      "url": "https://raw.githubusercontent.com/e2b-dev/E2B/ccaf9fc0ffe6ac39c7ec786af7608ab1de19467b/packages/code-interpreter-js/src/messaging.ts",
+      "sha256": "c2a575a327d33fda0e87eeae94ea9efa4006f5ec9673048a8a08115544da5d18"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# Current OSP2 pool validation review
+
+The rc90 default signed OSv science template supports readonly input files. Its actual cold/warm input API suite has 24/25 checks and 21 distinct jobs/VMs; the old unsupported-input assertion is no longer the correct default-template contract.
+
+Run a new current-template lifecycle suite retaining the 24 applicable original rc88 pool check names and intents. Keep the original 25-case source and its accepted evidence unchanged. Explicitly replace the one old `osv-input-files-rejected` case with a newly named `current-signed-osv-readonly-input` case that actually reads binary data, verifies its digest and all 16 denied write/metadata operations through the installed Python module. Record 24 inherited plus 1 new check, and explicitly record that the legacy unsupported case is not executed in this suite. The separate input suite remains the evidence for complete input boundaries and isolation; do not infer input support merely from a capability flag or a renamed rejection.
+
+Use the same rc90 archive and signed production science profile after all 17 functional fixtures pass. Preserve two 512/768 MiB profiles, the actual 640 MiB cold miss, four physical/identity slots, 64 PIDs per VM and 256 reserved PIDs, two active jobs and one per tenant. Run actual cancellation, deadline, dead VM, API crash, launcher shutdown/crash and reconciliation with real PID generation checks. No diagnostic agent or product rebuild is needed.
+
+Keep the empty-pool and real refill-denial supplements, and signed expiry/rotation scenarios, as separately named evidence. Neither this suite nor rc88 historical acceptance closes all current-candidate 18 cases or formal latency. Final warm limits remain 5/9/13 ms and each required performance route still needs 1000 formal samples.

@@ -1,0 +1,10 @@
+{
+  "ref": "refs/tags/v1.1.0",
+  "node_id": "MDM6UmVmNTQ1MDMzNDc6cmVmcy90YWdzL3YxLjEuMA==",
+  "url": "https://api.github.com/repos/opencontainers/image-spec/git/refs/tags/v1.1.0",
+  "object": {
+    "sha": "c57b841ead3a158c9a6532735929c55e8648a4ec",
+    "type": "tag",
+    "url": "https://api.github.com/repos/opencontainers/image-spec/git/tags/c57b841ead3a158c9a6532735929c55e8648a4ec"
+  }
+}

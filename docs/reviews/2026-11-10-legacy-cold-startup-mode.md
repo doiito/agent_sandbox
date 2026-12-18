@@ -1,0 +1,11 @@
+# 非池冷启动结果模式修复前复核
+
+指定机rc79的Linux推理cold/warm已完整通过21/22项，绑定同一签名包并核验各84份安装文件。OSv cold在原组合断言处失败；r6只补未通过的OSv两路径，保留原四路径需求与已通过Linux证据。实际诊断显示，guest成功调用模型、逻辑task与API job ID一致、账单恰有一次成功调用，唯一不匹配是API startup_mode为null，期望cold。原r5/r6失败保持。
+
+Manager.Run在pool为nil时实际新建VM并运行单次任务，其RunResult没有填StartupMode；池路径和session路径已有标记。修复从实际执行路径派生cold，不能信任guest自报。当前非池路径没有独立、可靠的guest就绪时间，StartupDurationUS继续缺省，不能用VMM进程创建或任务总耗时伪造启动性能。
+
+先在原真实子进程Manager回归中要求公开结果标记cold，并核对JSON中未伪造startup_duration_us，确认旧代码失败；再做最小返回字段修复及冷/控制通道/超时/暖池相关定向回归。源码进入新候选后集中一次完整CI、双架构构建、ARM函数/QEMU及同包指定机受影响验收。原helper/镜像、musl/mimalloc和SDK字节不变时按影响复用guest证据，不降低原性能、内存或长稳门禁。
+
+修复后原193项冻结输入无变化，定向native race通过，原KVM环境用例保持跳过、不计实机通过。真实非池子进程的公开结果为cold，启动耗时仍省略；控制通道、预期VMM非零退出、超时与池时序/原子领取回归通过。产品差异只增加一个返回字段，证据见`results/2026-11-10-legacy-cold-startup-mode/`。首个验证runner在测试前错误要求不存在的go.sum，保存原runner和初始化失败，修订后才执行测试；不把该失败记作产品回归。
+
+rc80复核：新候选的Go程序可能因包链接产生新摘要，不能强行匹配旧API或CLI的验收摘要。完整CI后构建双架构包，直接对实际签名包成员补做非root API/官方Collector及独立registry互操作；ARM保留原53组并新增真实非池子进程冷模式组。测试使用6144MiB QEMU资源只是功能环境，不外推64MiB或性能目标。按原四scope/15套准备同包指定机任务；本地结果不能替代KVM。
